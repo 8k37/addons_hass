@@ -7,19 +7,24 @@
 - Ретраи с экспоненциальной задержкой
 - HTTP API: POST /send, GET /queue, POST /flush
 """
+import hmac
 import json
 import mimetypes
 import os
+import signal
 import sqlite3
 import threading
 import time
+import urllib.parse
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import ha_client
 import requests
 
 # --- Конфигурация из env (задаётся через options аддона) ---
 VK_TOKEN = os.environ.get("VK_TOKEN", "")
+API_TOKEN = os.environ.get("API_TOKEN", "")
 API_PORT = int(os.environ.get("API_PORT", "8099"))
 WORKERS = int(os.environ.get("WORKERS", "2"))
 RETRY_LIMIT = int(os.environ.get("RETRY_LIMIT", "5"))
@@ -70,6 +75,8 @@ class QueueDB:
             " value INTEGER NOT NULL DEFAULT 0"
             ")"
         )
+        # Задачи, застрявшие в 'sending' после сбоя, возвращаем в очередь
+        self._conn.execute("UPDATE queue SET status = 'pending' WHERE status = 'sending'")
         self._conn.commit()
 
     def add(self, peer: str, text, photo, video) -> str:
@@ -78,12 +85,16 @@ class QueueDB:
             self._conn.execute(
                 "INSERT INTO queue (id, peer, text, photo, video, random_id, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (task_id, peer, text, photo, video, int(time.time() * 1000) % 10**9, time.time()),
+                (task_id, peer, text, photo, video, uuid.uuid4().int % 10**9, time.time()),
             )
             self._conn.commit()
         return task_id
 
-    def due_tasks(self, limit: int = 10) -> list:
+    def claim_task(self, limit: int = 1) -> list:
+        """Атомарно забрать ближайшие задачи из очереди (pending -> sending).
+
+        Защищает от двойной отправки, когда работает несколько воркеров.
+        """
         now = time.time()
         with self._lock:
             rows = self._conn.execute(
@@ -92,18 +103,25 @@ class QueueDB:
                 " ORDER BY created_at LIMIT ?",
                 (now, limit),
             ).fetchall()
-        return [
-            {"id": r[0], "peer": r[1], "text": r[2], "photo": r[3],
-             "video": r[4], "random_id": r[5], "attempts": r[6]}
-            for r in rows
-        ]
+            tasks = [
+                {"id": r[0], "peer": r[1], "text": r[2], "photo": r[3],
+                 "video": r[4], "random_id": r[5], "attempts": r[6]}
+                for r in rows
+            ]
+            for t in tasks:
+                self._conn.execute(
+                    "UPDATE queue SET status = 'sending' WHERE id = ?", (t["id"],)
+                )
+            self._conn.commit()
+        return tasks
 
     def mark_sent(self, task_id: str) -> None:
         with self._lock:
             self._conn.execute("DELETE FROM queue WHERE id = ?", (task_id,))
             self._conn.commit()
 
-    def mark_retry(self, task_id: str, attempts: int, error: str) -> None:
+    def mark_retry(self, task_id: str, attempts: int, error: str) -> str:
+        """Вернуть задачу в очередь или пометить failed; возвращает новый статус."""
         if attempts >= RETRY_LIMIT:
             with self._lock:
                 self._conn.execute(
@@ -112,14 +130,15 @@ class QueueDB:
                 )
                 self._conn.commit()
             log("error", f"Задача {task_id} провалилась после {attempts} попыток: {error}")
-        else:
-            delay = RETRY_BASE_DELAY * (2 ** attempts)
-            with self._lock:
-                self._conn.execute(
-                    "UPDATE queue SET attempts = ?, next_attempt_at = ?, error = ? WHERE id = ?",
-                    (attempts, time.time() + delay, error[:500], task_id),
-                )
-                self._conn.commit()
+            return "failed"
+        delay = RETRY_BASE_DELAY * (2 ** attempts)
+        with self._lock:
+            self._conn.execute(
+                "UPDATE queue SET status = 'pending', attempts = ?, next_attempt_at = ?, error = ? WHERE id = ?",
+                (attempts, time.time() + delay, error[:500], task_id),
+            )
+            self._conn.commit()
+        return "pending"
 
     def bump_stat(self, key: str, n: int = 1) -> None:
         with self._lock:
@@ -280,9 +299,21 @@ def vk_upload_video(api: VkApi, source: str) -> str:
 STOP = threading.Event()
 
 
+def _handle_failure(task: dict, error: str) -> None:
+    """Ретрай задачи и событие в HA при окончательном провале."""
+    result = DB.mark_retry(task["id"], task["attempts"] + 1, error)
+    DB.bump_stat("retry_count")
+    if result == "failed":
+        ha_client.fire_event(
+            "vkbot_message_failed",
+            {"peer": task["peer"], "task_id": task["id"], "error": error,
+             "attempts": task["attempts"] + 1},
+        )
+
+
 def worker(api: VkApi) -> None:
     while not STOP.is_set():
-        tasks = DB.due_tasks(limit=1)
+        tasks = DB.claim_task(limit=1)
         if not tasks:
             STOP.wait(1.0)
             continue
@@ -307,17 +338,19 @@ def worker(api: VkApi) -> None:
                 DB.bump_stat("sent_photo")
             if task["video"]:
                 DB.bump_stat("sent_video")
+            ha_client.fire_event(
+                "vkbot_message_sent",
+                {"peer": task["peer"], "task_id": task["id"], "text": task["text"] or ""},
+            )
             log("info", f"Отправлено в {task['peer']} (задача {task['id'][:8]})")
         except VkError as e:
             if e.code == 9:  # flood control
                 log("warning", "Flood control, ждём 3с")
                 time.sleep(3)
-            DB.mark_retry(task["id"], task["attempts"] + 1, str(e))
-            DB.bump_stat("retry_count")
+            _handle_failure(task, str(e))
         except Exception as e:
             log("error", f"Ошибка отправки: {e}")
-            DB.mark_retry(task["id"], task["attempts"] + 1, str(e))
-            DB.bump_stat("retry_count")
+            _handle_failure(task, str(e))
 
 
 # --------------------------------------------------------------------------
@@ -346,6 +379,7 @@ th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase}
 .badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px}
 .badge.pending{background:#3a2f12;color:var(--pend)}
 .badge.failed{background:#3a1616;color:var(--err)}
+.badge.sending{background:#16283a;color:#6aa9ff}
 label{display:block;color:var(--mut);font-size:12px;margin:10px 0 4px}
 input,textarea{width:100%;background:#12141a;border:1px solid #2a2f3a;border-radius:8px;color:var(--fg);padding:9px 11px;font:inherit}
 textarea{min-height:70px;resize:vertical}
@@ -366,7 +400,7 @@ button:hover{filter:brightness(1.15)}
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
     <div class="stats" id="stats"></div>
-    <button class="ghost" onclick="resetStats()">Сбросить статистику</button>
+    <button class="ghost" id="resetbtn" onclick="resetStats()">Сбросить статистику</button>
   </div>
 </div>
 
@@ -382,6 +416,7 @@ button:hover{filter:brightness(1.15)}
 
 <div class="card">
   <b>Тестовая отправка</b>
+  <div class="mut" id="authnote" hidden>Отправка отключена: в настройках аддона задан api_token. Используйте сервис vkbot.send в Home Assistant.</div>
   <form id="send">
     <label>ID получателя (peer_id)</label>
     <input id="peer" placeholder="12345 или -200000000001" required>
@@ -398,6 +433,7 @@ button:hover{filter:brightness(1.15)}
 
 <script>
 const $=s=>document.querySelector(s);
+let AUTH=false;
 function esc(s){return (s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function short(s){return s&&s.length>8?s.slice(0,8)+'…':s}
 
@@ -420,8 +456,8 @@ function renderQueue(d){
         '<td><span class="badge '+esc(r.status)+'">'+esc(r.status)+
           (r.next_attempt_in!=null?' · '+r.next_attempt_in+'с':'')+'</span>'+
           (r.error?'<div class="errtext">'+esc(r.error)+'</div>':'')+'</td>'+
-        '<td>'+(r.status==='failed'?'<button class="ghost" data-act="retry" data-id="'+r.id+'">повтор</button> ':'')+
-          '<button class="ghost" data-act="del" data-id="'+r.id+'">✕</button></td>';
+        '<td>'+(!AUTH&&r.status==='failed'?'<button class="ghost" data-act="retry" data-id="'+r.id+'">повтор</button> ':'')+
+          (!AUTH?'<button class="ghost" data-act="del" data-id="'+r.id+'">✕</button>':'')+'</td>';
       tb.appendChild(tr);
     });
     $('#empty').hidden=rows.length>0;
@@ -437,21 +473,26 @@ function renderStats(c){
 }
 
 function applyState(d){
+  AUTH=!!d.auth_required;
   renderQueue(d);
   if(d.counters)renderStats(d.counters);
+  if(d.auth_required){
+    const f=document.getElementById('send');
+    if(f)f.hidden=true;
+    const rb=document.getElementById('resetbtn');
+    if(rb)rb.hidden=true;
+    const n=document.getElementById('authnote');
+    if(n)n.hidden=false;
+  }
 }
 
 async function refresh(){
   try{applyState(await (await fetch('api/queue')).json());}catch(e){console.error(e)}
 }
-async function loadStats(){
-  try{const d=await (await fetch('api/stats')).json();renderStats(d.counters||{});}catch(e){console.error(e)}
-}
-
 let pollTimer=null;
 function startPolling(){
   if(pollTimer)return;
-  pollTimer=setInterval(()=>{refresh();loadStats();},3000);
+  pollTimer=setInterval(refresh,3000);
 }
 function startStream(){
   try{
@@ -465,7 +506,7 @@ async function resetStats(){
   if(!confirm('Обнулить накопленную статистику?'))return;
   try{
     const r=await (await fetch('api/stats/reset',{method:'POST'})).json();
-    if(r.ok){loadStats();refresh();}
+    if(r.ok){refresh();}
   }catch(e){console.error(e)}
 }
 
@@ -501,7 +542,7 @@ $('#send').addEventListener('submit',async ev=>{
   refresh();
 });
 
-startStream();refresh();loadStats();
+startStream();refresh();
 </script>
 </body>
 </html>"""
@@ -553,6 +594,16 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass  # клиент отключился
 
+    def _authorized(self) -> bool:
+        """Проверка api_token (если задан): заголовок X-Api-Token или ?token=."""
+        if not API_TOKEN:
+            return True
+        if hmac.compare_digest(self.headers.get("X-Api-Token", ""), API_TOKEN):
+            return True
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        given = (qs.get("token") or [""])[0]
+        return hmac.compare_digest(given, API_TOKEN)
+
     def do_GET(self):
         path = self.path.split("?")[0]
         if path in ("/", "/ui"):
@@ -562,12 +613,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/queue":
             self._json(200, {"stats": DB.stats(), "failed": DB.failed()})
         elif path == "/api/queue":
-            self._json(200, {"stats": DB.stats(), "tasks": DB.tasks(), "failed": DB.failed()})
+            self._json(200, {"stats": DB.stats(), "tasks": DB.tasks(), "failed": DB.failed(),
+                             "counters": DB.counters(), "auth_required": bool(API_TOKEN)})
         elif path == "/api/stats":
+            if not self._authorized():
+                self._json(401, {"ok": False, "error": "unauthorized"})
+                return
             self._json(200, {"counters": DB.counters(), "queue": DB.stats()})
-        elif path == "/api/stats/reset" and self.command == "POST":
-            DB.reset_stats()
-            self._json(200, {"ok": True})
         else:
             self._json(404, {"ok": False, "error": "not found"})
 
@@ -592,6 +644,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or b"{}") if length else {}
         except Exception as e:
             self._json(400, {"ok": False, "error": f"bad json: {e}"})
+            return
+        if path in ("/send", "/api/send", "/flush", "/api/retry", "/api/delete",
+                    "/api/stats/reset") and not self._authorized():
+            self._json(401, {"ok": False, "error": "unauthorized"})
             return
         if path in ("/send", "/api/send"):
             self._handle_send(data)
@@ -635,6 +691,14 @@ def main():
     log("info", f"Запущено воркеров: {WORKERS}, порт API: {API_PORT}")
 
     server = ThreadingHTTPServer(("0.0.0.0", API_PORT), Handler)
+
+    def _stop(signum, frame):
+        log("info", f"Получен сигнал {signum} — останавливаемся")
+        STOP.set()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -7,11 +7,12 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_PEER, CONF_URL, DOMAIN
+from .const import CONF_PEER, CONF_TOKEN, CONF_URL, DOMAIN
 from .coordinator import VKBotCoordinator
-from .vkbot_api import VKBotApiClient
+from .vkbot_api import VKBotApiClient, VKBotApiError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ ATTR_VIDEO = "video"
 
 SEND_SERVICE_SCHEMA = vol.Schema(
     {
-        vol.Required(ATTR_MESSAGE): cv.string,
+        vol.Optional(ATTR_MESSAGE, default=""): cv.string,
         vol.Optional(ATTR_PEER): cv.string,
         vol.Optional(ATTR_PHOTO): cv.string,
         vol.Optional(ATTR_VIDEO): cv.string,
@@ -36,9 +37,12 @@ SEND_SERVICE_SCHEMA = vol.Schema(
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up VK Bot from a config entry."""
     hass.data.setdefault(DOMAIN, {})
-    client = VKBotApiClient(hass, entry.data[CONF_URL])
-    # verify the addon API is reachable; raise ConfigEntryNotReady on failure
-    await client.async_get_stats()
+    client = VKBotApiClient(hass, entry.data[CONF_URL], entry.data.get(CONF_TOKEN))
+    # verify the addon API is reachable; retry via ConfigEntryNotReady on failure
+    try:
+        await client.async_get_stats()
+    except VKBotApiError as err:
+        raise ConfigEntryNotReady(f"VK Bot addon API not reachable: {err}") from err
     coordinator = VKBotCoordinator(hass, client)
     await coordinator.async_config_entry_first_refresh()
     hass.data[DOMAIN][entry.entry_id] = {
@@ -55,13 +59,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not peer:
             _LOGGER.error("vkbot.send: no peer configured and none provided")
             return
+        message = call.data.get(ATTR_MESSAGE, "")
+        photo = call.data.get(ATTR_PHOTO)
+        video = call.data.get(ATTR_VIDEO)
+        if not message and not photo and not video:
+            _LOGGER.error("vkbot.send: message, photo or video is required")
+            return
         try:
-            await data["client"].async_send(
-                peer,
-                call.data[ATTR_MESSAGE],
-                photo=call.data.get(ATTR_PHOTO),
-                video=call.data.get(ATTR_VIDEO),
-            )
+            await data["client"].async_send(peer, message, photo=photo, video=video)
         except Exception as err:  # noqa: BLE001 - surface any API failure
             _LOGGER.error("vkbot.send failed: %s", err)
 

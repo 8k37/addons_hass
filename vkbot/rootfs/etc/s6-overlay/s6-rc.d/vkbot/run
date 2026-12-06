@@ -3,6 +3,7 @@
 
 export LOG_LEVEL=$(bashio::config 'log_level' 'info')
 export VK_TOKEN=$(bashio::config 'vk_token' '')
+export API_TOKEN=$(bashio::config 'api_token' '')
 export API_PORT=$(bashio::config 'api_port' '8099')
 export WORKERS=$(bashio::config 'workers' '2')
 export RETRY_LIMIT=$(bashio::config 'retry_limit' '5')

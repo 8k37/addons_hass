@@ -106,6 +106,7 @@ automation:
 | Опция | По умолчанию | Описание |
 |---|---|---|
 | `vk_token` | — | Токен сообщества VK с правами messages, photos, video |
+| `api_token` | — | Необязательный токен защиты HTTP API (заголовок `X-Api-Token`); при задании форма и кнопки на веб-странице отключаются |
 | `api_port` | 8099 | Порт HTTP API |
 | `workers` | 2 | Число потоков-отправителей (1–8) |
 | `retry_limit` | 5 | Макс. попыток отправки |
@@ -113,6 +114,15 @@ automation:
 | `log_level` | info | Уровень логирования |
 
 Веб-страница отдаётся на `GET /` (алиас `/ui`), данные берёт с `GET /api/queue`.
+
+## События в Home Assistant
+
+При отправке и окончательном провале сообщений аддон шлёт события в шину событий HA:
+
+- `vkbot_message_sent` — payload: `peer`, `task_id`, `text`
+- `vkbot_message_failed` — payload: `peer`, `task_id`, `error`, `attempts`
+
+Их можно ловить автоматизациями с триггером `event`.
 
 ## Как это работает
 

@@ -10,14 +10,15 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 
-from .const import CONF_PEER, CONF_URL, DEFAULT_NAME, DOMAIN
+from .const import CONF_PEER, CONF_TOKEN, CONF_URL, DEFAULT_NAME, DOMAIN
 from .vkbot_api import VKBotApiClient, VKBotApiError
 
 _LOGGER = logging.getLogger(__name__)
 
 STEP_USER_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_URL, default="http://192.168.88.254:8099"): str,
+        vol.Required(CONF_URL, default="http://homeassistant.local:8099"): str,
+        vol.Optional(CONF_TOKEN, default=""): str,
         vol.Optional(CONF_PEER, default=""): str,
     }
 )
@@ -26,7 +27,7 @@ STEP_USER_SCHEMA = vol.Schema(
 async def validate_input(hass: HomeAssistant, data: dict) -> dict:
     """Validate the user input by probing the API."""
     url = data[CONF_URL]
-    client = VKBotApiClient(hass, url)
+    client = VKBotApiClient(hass, url, data.get(CONF_TOKEN))
     try:
         await client.async_get_stats()
     except VKBotApiError as err:
@@ -54,7 +55,11 @@ class VKBotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=info["title"],
-                    data={"url": info["url"], "peer": user_input.get(CONF_PEER, "")},
+                    data={
+                        "url": info["url"],
+                        "token": user_input.get(CONF_TOKEN, ""),
+                        "peer": user_input.get(CONF_PEER, ""),
+                    },
                 )
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors

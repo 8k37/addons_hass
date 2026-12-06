@@ -32,7 +32,7 @@ jobs:
           python3 - <<'EOF'
           import glob, yaml, sys
           files = (glob.glob('*/config.yaml') + glob.glob('*/build.yaml')
-                   + ['repository.yaml'])
+                   + ['repository.yaml', 'hacs.json'])
           ok = True
           for f in files:
               try:

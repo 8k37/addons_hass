@@ -1,5 +1,5 @@
 name: VK Bot
-version: "1.1.7"
+version: "1.1.8"
 slug: vkbot
 description: VK-бот с персистентной очередью сообщений (текст, фото, видео) и HTTP API для автоматизаций Home Assistant
 arch:
@@ -29,6 +29,7 @@ map:
   - media:rw
 options:
   vk_token: ""
+  api_token: ""
   api_port: 8099
   workers: 2
   retry_limit: 5
@@ -36,6 +37,7 @@ options:
   log_level: info
 schema:
   vk_token: str
+  api_token: str?
   api_port: port?
   workers: int(1,8)?
   retry_limit: int(0,20)?

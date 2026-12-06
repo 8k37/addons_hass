@@ -36,7 +36,7 @@ class VKBotNotifyEntity(NotifyEntity):
         self._default_peer = default_peer
 
     async def async_send_message(self, message: str, title: str | None = None) -> None:
-        """Send a message to the default peer (or all peers passed as title fallback)."""
+        """Send a message to the default peer configured in the integration."""
         if not self._default_peer:
             _LOGGER.error("vkbot: no peer configured in the integration settings")
             return

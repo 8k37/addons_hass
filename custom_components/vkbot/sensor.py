@@ -39,7 +39,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 class _VKBotSensorBase(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = True
-    _attr_state_class = SensorStateClass.TOTAL
 
     def __init__(self, entry: ConfigEntry, coordinator) -> None:
         super().__init__(coordinator)
@@ -53,6 +52,8 @@ class _VKBotSensorBase(CoordinatorEntity, SensorEntity):
 
 class VKBotCounterSensor(_VKBotSensorBase):
     """A cumulative counter (sent_total / sent_text / ...)."""
+
+    _attr_state_class = SensorStateClass.TOTAL
 
     def __init__(self, entry, coordinator, key: str, label: str, icon: str) -> None:
         super().__init__(entry, coordinator)
@@ -68,6 +69,8 @@ class VKBotCounterSensor(_VKBotSensorBase):
 
 class VKBotQueueSensor(_VKBotSensorBase):
     """Current queue size by status (pending / failed)."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, entry, coordinator, status: str, label: str, icon: str) -> None:
         super().__init__(entry, coordinator)

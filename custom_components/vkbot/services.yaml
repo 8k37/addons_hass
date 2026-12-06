@@ -4,7 +4,7 @@ send:
   fields:
     message:
       name: Сообщение
-      description: Текст сообщения.
+      description: Текст сообщения (необязательно, если отправляется фото или видео).
       required: true
       example: "Дверь открыта"
       selector:
