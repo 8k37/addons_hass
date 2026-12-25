@@ -68,7 +68,17 @@ fi
 # email -> password -> код подтверждения (или Enter для link-флоу)
 # ==============================================================================
 if [ ! -f "${TOKENS}" ]; then
-    # Запасной путь: импорт готового токен-файла (логин, выполненный на другой
+    # Вариант 1: токен вставлен текстом прямо в настройках
+    TOKENS_JSON="$(bashio::config 'tokens_json' '')"
+    if [ -n "${TOKENS_JSON}" ]; then
+        printf '%s' "${TOKENS_JSON}" > "${TOKENS}"
+        chmod 600 "${TOKENS}" 2>/dev/null || true
+        bashio::log.info "Токены записаны из настроек (tokens_json)."
+    fi
+fi
+
+if [ ! -f "${TOKENS}" ]; then
+    # Вариант 2: импорт готового токен-файла (логин, выполненный на другой
     # машине/через другой exit, например с residential-IP, где Fastly даёт pow)
     TOKENS_SRC="$(bashio::config 'tokens_file' '')"
     if [ -n "${TOKENS_SRC}" ] && [ -f "${TOKENS_SRC}" ]; then
