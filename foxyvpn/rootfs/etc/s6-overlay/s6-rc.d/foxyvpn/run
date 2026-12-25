@@ -17,6 +17,14 @@ UPSTREAM_CONNS="$(bashio::config 'upstream_conns' 1)"
 API_PROXY="$(bashio::config 'api_proxy' '')"
 SESSION_TOKEN_FILE="$(bashio::config 'session_token_file' '')"
 EXTRA_ARGS="$(bashio::config 'extra_args' '')"
+COOKIES="$(bashio::config 'cookies' '')"
+
+# Anti-bot cookie, решённая в браузере (см. DOCS). Передаётся клиенту
+# целиком на всё время работы — Fastly может спросить капчу и при refresh.
+if [ -n "${COOKIES}" ]; then
+    export FOX_PROXY_COOKIES="${COOKIES}"
+    bashio::log.info "Fastly cookie из настроек передана клиенту."
+fi
 
 # ==============================================================================
 # Аргументы fox-proxy
