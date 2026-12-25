@@ -43,6 +43,7 @@ Firefox VPN.
 | `country` | Страна выхода: код или название из списка серверов (`US`, `DE`, …) |
 | `listen_port` | Порт локального SOCKS5 (по умолчанию 1080) |
 | `upstream_conns` | Число сессий к edge (клиентская привязка по IP) |
+| `api_proxy` | Прокси для управляющих запросов FxA/Guardian, например `socks5://127.0.0.1:7890` (mihomo). Заполняйте при ошибке Fastly captcha |
 | `use_h3` | HTTP/3 (QUIC) вместо HTTP/2 для апстрима |
 | `verbose` | Подробные логи (в т.ч. цели CONNECT) |
 | `session_token_file` | Пул session-токенов (.txt) для авторотации квоты |

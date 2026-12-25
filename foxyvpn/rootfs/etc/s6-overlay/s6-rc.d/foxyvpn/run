@@ -14,6 +14,7 @@ CODE="$(bashio::config 'verification_code' '')"
 COUNTRY="$(bashio::config 'country' 'US')"
 LISTEN_PORT="$(bashio::config 'listen_port' 1080)"
 UPSTREAM_CONNS="$(bashio::config 'upstream_conns' 1)"
+API_PROXY="$(bashio::config 'api_proxy' '')"
 SESSION_TOKEN_FILE="$(bashio::config 'session_token_file' '')"
 EXTRA_ARGS="$(bashio::config 'extra_args' '')"
 
@@ -34,6 +35,11 @@ if bashio::config.true 'use_h3'; then
 fi
 if bashio::config.true 'verbose'; then
     ARGS+=( -verbose )
+fi
+
+if [ -n "${API_PROXY}" ]; then
+    ARGS+=( -api-proxy "${API_PROXY}" )
+    bashio::log.info "Управляющие запросы (FxA/Guardian) идут через: ${API_PROXY}"
 fi
 
 if [ -n "${SESSION_TOKEN_FILE}" ]; then
@@ -61,17 +67,23 @@ if [ ! -f "${TOKENS}" ]; then
     fi
 
     bashio::log.info "Токенов нет — выполняю вход в аккаунт Firefox (${EMAIL})..."
-    bashio::log.warning "Пароль не попадает в логи (эхо отключено). После успешного входа очистите password в настройках аддона."
+    bashio::log.info "Креды передаются через переменные окружения (патч fox-proxy) — в логи не попадают."
 
-    {
-        printf '%s\n' "${EMAIL}"
-        printf '%s\n' "${PASSWORD}"
-        printf '%s\n' "${CODE}"
-    } | script -qfec "fox-proxy -login -print-info" /dev/null || true
+    LOGIN_ENV=( FOX_PROXY_EMAIL="${EMAIL}" FOX_PROXY_PASSWORD="${PASSWORD}" )
+    if [ -n "${CODE}" ]; then
+        LOGIN_ENV+=( FOX_PROXY_CODE="${CODE}" )
+    fi
+
+    if [ -n "${API_PROXY}" ]; then
+        env "${LOGIN_ENV[@]}" fox-proxy -login -print-info -api-proxy "${API_PROXY}" || true
+    else
+        env "${LOGIN_ENV[@]}" fox-proxy -login -print-info || true
+    fi
 
     if [ ! -f "${TOKENS}" ]; then
         bashio::log.error "Вход не удался: ${TOKENS} не создан."
         bashio::log.error "Если на почту пришёл код подтверждения Firefox — впишите его в verification_code и перезапустите аддон."
+        bashio::log.error "Если в логе выше 'unsupported Fastly challenge type captcha' — заполните api_proxy (например socks5://127.0.0.1:7890, порт mihomo) и перезапустите."
         exit 1
     fi
 

@@ -11,7 +11,13 @@ RUN set -eux; \
     git clone --depth 1 https://github.com/UjuiUjuMandan/firefox-vpn-client /src; \
     cd /src; \
     git fetch --depth 1 origin "${FOXY_REF}"; \
-    git checkout --detach FETCH_HEAD; \
+    git checkout --detach FETCH_HEAD
+
+# Патч: headless-логин через переменные окружения FOX_PROXY_EMAIL /
+# FOX_PROXY_PASSWORD / FOX_PROXY_CODE — без TTY, пароль не попадает в логи
+COPY patches/cmd_proxy_demo_main.go /src/cmd/proxy-demo/main.go
+
+RUN set -eux; \
     case "${BUILD_ARCH}" in \
       amd64)   GOARCH=amd64 GOARM="" ;; \
       aarch64) GOARCH=arm64 GOARM="" ;; \
@@ -20,15 +26,12 @@ RUN set -eux; \
       i386)    GOARCH=386 GOARM="" ;; \
       *) echo "Unsupported architecture: ${BUILD_ARCH}"; exit 1 ;; \
     esac; \
-    export GOARCH; \
-    export CGO_ENABLED=0; \
+    export GOARCH GOARM CGO_ENABLED=0; \
     go build -trimpath -ldflags="-s -w" -o /out/fox-proxy ./cmd/proxy-demo
 
 FROM $BUILD_FROM
 
-# script (util-linux) — pseudo-tty для неинтерактивного FxA-логина:
-# пароль читается через term.ReadPassword, которому нужен терминал
-RUN apk add --no-cache ca-certificates tzdata util-linux
+RUN apk add --no-cache ca-certificates tzdata
 
 COPY --from=builder /out/fox-proxy /usr/local/bin/fox-proxy
 
