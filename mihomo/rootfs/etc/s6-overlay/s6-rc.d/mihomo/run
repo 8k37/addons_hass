@@ -216,6 +216,16 @@ else
 fi
 bashio::log.info "geo-auto-update: true — GeoIP/GeoSite базы обновляются ядром автоматически (раз в 24ч)."
 
+# store-selected: ручной выбор узла в группах (PROXY/GLOBAL и т.д.) и выбор
+# AUTO запоминаются в cache.db и восстанавливаются при каждом старте —
+# без этого после перезапуска селекторы сбрасываются на дефолт.
+if ! yq -e '.profile.store-selected == true' "${CONFIG_FILE}" >/dev/null 2>&1; then
+    yq -i '.profile.store-selected = true' "${CONFIG_FILE}"
+fi
+if ! yq -e '.profile.store-fake-ip == true' "${CONFIG_FILE}" >/dev/null 2>&1; then
+    yq -i '.profile.store-fake-ip = true' "${CONFIG_FILE}"
+fi
+
 # Правила (rules) работают только в режиме rule — в global/direct ядро их игнорирует
 if [ "${MODE}" != "rule" ]; then
     bashio::log.warning "mode=${MODE}: правила (в т.ч. GEOIP,RU,DIRECT) не действуют. Для маршрутизации по правилам установите mode: rule в настройках аддона."
