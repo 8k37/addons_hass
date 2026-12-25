@@ -1,0 +1,90 @@
+#!/command/with-contenv bashio
+# vim: ft=bash
+# shellcheck shell=bash
+set -e
+
+export HOME=/data
+TOKENS="${HOME}/.firefox-vpn-tokens.json"
+STATE_FILE="${HOME}/proxy-state.json"
+STATUS_FILE="${HOME}/status.json"
+
+EMAIL="$(bashio::config 'email' '')"
+PASSWORD="$(bashio::config 'password' '')"
+CODE="$(bashio::config 'verification_code' '')"
+COUNTRY="$(bashio::config 'country' 'US')"
+LISTEN_PORT="$(bashio::config 'listen_port' 1080)"
+UPSTREAM_CONNS="$(bashio::config 'upstream_conns' 1)"
+SESSION_TOKEN_FILE="$(bashio::config 'session_token_file' '')"
+EXTRA_ARGS="$(bashio::config 'extra_args' '')"
+
+# ==============================================================================
+# Аргументы fox-proxy
+# ==============================================================================
+ARGS=( -listen "0.0.0.0:${LISTEN_PORT}"
+       -proxy-state-file "${STATE_FILE}"
+       -status-file "${STATUS_FILE}" )
+
+if [ -n "${COUNTRY}" ]; then
+    ARGS+=( -country "${COUNTRY}" )
+fi
+ARGS+=( -upstream-conns "${UPSTREAM_CONNS}" )
+
+if bashio::config.true 'use_h3'; then
+    ARGS+=( -h3 )
+fi
+if bashio::config.true 'verbose'; then
+    ARGS+=( -verbose )
+fi
+
+if [ -n "${SESSION_TOKEN_FILE}" ]; then
+    if [ -f "${SESSION_TOKEN_FILE}" ]; then
+        ARGS+=( -session-token "${SESSION_TOKEN_FILE}" )
+        bashio::log.info "Пул session-токенов: ${SESSION_TOKEN_FILE}"
+    else
+        bashio::log.warning "session_token_file задан, но файл не найден: ${SESSION_TOKEN_FILE}"
+    fi
+fi
+
+# shellcheck disable=SC2206
+[ -n "${EXTRA_ARGS}" ] && ARGS+=( ${EXTRA_ARGS} )
+
+# ==============================================================================
+# Первый вход: нужен TTY (пароль читается через term.ReadPassword),
+# поэтому логин идёт через script (pseudo-tty), а данные подаём по строкам:
+# email -> password -> код подтверждения (или Enter для link-флоу)
+# ==============================================================================
+if [ ! -f "${TOKENS}" ]; then
+    if [ -z "${EMAIL}" ] || [ -z "${PASSWORD}" ]; then
+        bashio::log.error "Токены не найдены (${TOKENS}). Заполните email и password аккаунта Firefox в настройках аддона и перезапустите."
+        bashio::log.error "Если FxA пришлёт код подтверждения — впишите его в verification_code и перезапустите аддон ещё раз."
+        exit 1
+    fi
+
+    bashio::log.info "Токенов нет — выполняю вход в аккаунт Firefox (${EMAIL})..."
+    bashio::log.warning "Пароль не попадает в логи (эхо отключено). После успешного входа очистите password в настройках аддона."
+
+    {
+        printf '%s\n' "${EMAIL}"
+        printf '%s\n' "${PASSWORD}"
+        printf '%s\n' "${CODE}"
+    } | script -qfec "fox-proxy -login -print-info" /dev/null || true
+
+    if [ ! -f "${TOKENS}" ]; then
+        bashio::log.error "Вход не удался: ${TOKENS} не создан."
+        bashio::log.error "Если на почту пришёл код подтверждения Firefox — впишите его в verification_code и перезапустите аддон."
+        exit 1
+    fi
+
+    bashio::log.info "Вход выполнен, токены сохранены в ${TOKENS}."
+    chmod 600 "${TOKENS}" 2>/dev/null || true
+else
+    # Сохранённые токены: refresh сам по себе; явный -login не нужен
+    bashio::log.info "Использую сохранённые токены (${TOKENS})."
+fi
+
+# ==============================================================================
+# Запуск SOCKS5-прокси
+# ==============================================================================
+bashio::log.info "Запуск fox-proxy: SOCKS5 на 0.0.0.0:${LISTEN_PORT}, страна выхода: ${COUNTRY:-авто}"
+# shellcheck disable=SC2086
+exec fox-proxy "${ARGS[@]}"
