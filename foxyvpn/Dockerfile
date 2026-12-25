@@ -17,6 +17,10 @@ RUN set -eux; \
 # FOX_PROXY_PASSWORD / FOX_PROXY_CODE — без TTY, пароль не попадает в логи
 COPY patches/cmd_proxy_demo_main.go /src/cmd/proxy-demo/main.go
 
+# Патч: браузерный User-Agent в Fastly-солвере — без него Fastly отдаёт
+# нерешаемую captcha вместо решаемого pow
+COPY patches/fastly.go /src/fastly.go
+
 RUN set -eux; \
     cd /src; \
     case "${BUILD_ARCH}" in \

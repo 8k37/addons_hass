@@ -1,6 +1,6 @@
 # Home Assistant Add-on: FoxyVPN (Firefox VPN)
 name: FoxyVPN (Firefox VPN)
-version: "1.0.2"
+version: "1.0.3"
 slug: foxyvpn
 description: Firefox VPN (Mozilla) proxy — локальный SOCKS5 через HTTP/2 CONNECT к сети Fastly
 url: https://github.com/UjuiUjuMandan/firefox-vpn-client
