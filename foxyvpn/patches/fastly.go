@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -85,9 +86,56 @@ type fastlyPostBackResponse struct {
 // the request exits through the same proxy (and therefore the same exit IP)
 // as the subsequent API call: the issued cookie is bound to the exit IP that
 // solved the challenge.
+// tryInstallEnvCookies installs anti-bot cookies supplied via the
+// FOX_PROXY_COOKIES environment variable ("name=value; name2=value2",
+// exactly the format of a Cookie request header). Returns true when the
+// cookies were installed and challenge solving can be skipped.
+func tryInstallEnvCookies() bool {
+	raw := strings.TrimSpace(os.Getenv("FOX_PROXY_COOKIES"))
+	if raw == "" {
+		return false
+	}
+	var cookies []*http.Cookie
+	for _, part := range strings.Split(raw, ";") {
+		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
+		if len(kv) != 2 || kv[0] == "" {
+			continue
+		}
+		cookies = append(cookies, &http.Cookie{Name: kv[0], Value: kv[1]})
+	}
+	if len(cookies) == 0 {
+		return false
+	}
+	if controlPlaneHTTPClient.Jar == nil {
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			return false
+		}
+		controlPlaneHTTPClient.Jar = jar
+	}
+	apiURL, err := url.Parse(fxaAuthServer + "/")
+	if err != nil {
+		return false
+	}
+	siteURL, err := url.Parse(fxaSiteURL)
+	if err != nil {
+		return false
+	}
+	controlPlaneHTTPClient.Jar.SetCookies(apiURL, cookies)
+	controlPlaneHTTPClient.Jar.SetCookies(siteURL, cookies)
+	return true
+}
+
 func solveFastlyChallenge(ctx context.Context) error {
 	challengeSolveMu.Lock()
 	defer challengeSolveMu.Unlock()
+
+	// Cookie injection: FOX_PROXY_COOKIES may hold anti-bot cookies solved
+	// in a real browser (interactive captcha). The cookie is bound to the
+	// exit IP, so the browser must have solved it from the same IP.
+	if tryInstallEnvCookies() {
+		return nil
+	}
 
 	ctx, cancel := contextWithMinDeadline(ctx, fastlySolveTimeout)
 	defer cancel()
