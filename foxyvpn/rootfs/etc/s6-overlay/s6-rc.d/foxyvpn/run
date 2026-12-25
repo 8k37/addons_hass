@@ -60,6 +60,17 @@ fi
 # email -> password -> код подтверждения (или Enter для link-флоу)
 # ==============================================================================
 if [ ! -f "${TOKENS}" ]; then
+    # Запасной путь: импорт готового токен-файла (логин, выполненный на другой
+    # машине/через другой exit, например с residential-IP, где Fastly даёт pow)
+    TOKENS_SRC="$(bashio::config 'tokens_file' '')"
+    if [ -n "${TOKENS_SRC}" ] && [ -f "${TOKENS_SRC}" ]; then
+        cp "${TOKENS_SRC}" "${TOKENS}"
+        chmod 600 "${TOKENS}" 2>/dev/null || true
+        bashio::log.info "Токены импортированы из ${TOKENS_SRC}"
+    fi
+fi
+
+if [ ! -f "${TOKENS}" ]; then
     if [ -z "${EMAIL}" ] || [ -z "${PASSWORD}" ]; then
         bashio::log.error "Токены не найдены (${TOKENS}). Заполните email и password аккаунта Firefox в настройках аддона и перезапустите."
         bashio::log.error "Если FxA пришлёт код подтверждения — впишите его в verification_code и перезапустите аддон ещё раз."
