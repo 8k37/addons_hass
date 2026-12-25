@@ -18,6 +18,7 @@ RUN set -eux; \
 COPY patches/cmd_proxy_demo_main.go /src/cmd/proxy-demo/main.go
 
 RUN set -eux; \
+    cd /src; \
     case "${BUILD_ARCH}" in \
       amd64)   GOARCH=amd64 GOARM="" ;; \
       aarch64) GOARCH=arm64 GOARM="" ;; \
