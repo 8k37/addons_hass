@@ -1053,7 +1053,7 @@ func promptCredentials() (string, string) {
 	fmt.Println("=== Firefox VPN Proxy Demo ===")
 	fmt.Println()
 	fmt.Print("Firefox Account email: ")
-	email, _ := reader.ReadString('\n')
+	email, _ = reader.ReadString('\n')
 
 	fmt.Print("Password: ")
 	passwordBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
