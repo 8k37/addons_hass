@@ -141,6 +141,33 @@ else
     fi
 fi
 
+# ==============================================================================
+# FoxyVPN: домены ChatGPT/OpenAI идут через локальный fox-proxy (SOCKS5).
+# Трафик попадает сюда через режим шлюза (MikroTik/клиенты указывают этот хост
+# шлюзом для этих доменов): REDIRECT -> сниффер снимает SNI -> правило
+# DOMAIN-SUFFIX -> SOCKS5 FoxyVPN. Без привязки к IP — устойчиво к смене IP.
+# ==============================================================================
+FOXY_UP="$(bashio::config 'foxyvpn_upstream' '')"
+if [ -n "${FOXY_UP}" ]; then
+    FHOST="${FOXY_UP%%:*}"
+    FPORT="${FOXY_UP##*:}"
+    bashio::log.info "FoxyVPN: ChatGPT/OpenAI через ${FHOST}:${FPORT} (SOCKS5)."
+
+    # Прокси (пересоздаём при каждом старте — идемпотентно)
+    yq -i '.proxies = ((.proxies // []) | map(select(.name != "FoxyVPN")))' "${CONFIG_FILE}"
+    yq -i ".proxies += [{\"name\": \"FoxyVPN\", \"type\": \"socks5\", \"server\": \"${FHOST}\", \"port\": ${FPORT}, \"udp\": true}]" "${CONFIG_FILE}"
+
+    # Сниффер: достаём домен из TLS SNI/QUIC у перехваченного по IP трафика
+    if ! yq -e '.sniffer.enable == true' "${CONFIG_FILE}" >/dev/null 2>&1; then
+        yq -i '.sniffer = {"enable": true, "parse-pure-ip": true, "override-destination": true, "sniff": {"TLS": {"ports": [443, 8443]}, "QUIC": {"ports": [443, 8443]}}}' "${CONFIG_FILE}"
+    fi
+
+    # Правила — в начало списка (пересоздаём, не дублируем)
+    for d in chatgpt.com openai.com oaistatic.com oaiusercontent.com sora.com chat.com; do
+        yq -i ".rules = ([\"DOMAIN-SUFFIX,${d},FoxyVPN\"] + (.rules // [] | map(select(. != \"DOMAIN-SUFFIX,${d},FoxyVPN\"))))" "${CONFIG_FILE}"
+    done
+fi
+
 # Режим работы (global/rule/direct) — применяем при каждом старте
 MODE="$(bashio::config 'mode' 'global')"
 if grep -q '^mode:' "${CONFIG_FILE}"; then

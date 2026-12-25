@@ -1,6 +1,6 @@
 # Home Assistant Add-on: Mihomo (Clash Meta)
 name: Mihomo
-version: "1.12.17"
+version: "1.12.18"
 slug: mihomo
 description: Mihomo (Clash Meta) proxy core — HTTP/SOCKS5 прокси и внешняя панель управления
 url: https://github.com/MetaCubeX/mihomo
@@ -51,6 +51,7 @@ options:
   config_file: /share/mihomo/config.yaml
   mode: rule
   gateway_mode: false
+  foxyvpn_upstream: "127.0.0.1:1080"
   subscriptions: []
   vpns: []
   healthcheck_url: https://www.gstatic.com/generate_204
@@ -70,6 +71,7 @@ schema:
   config_file: str
   mode: "list(global|rule|direct)"
   gateway_mode: bool
+  foxyvpn_upstream: str?
   subscriptions:
     - str
   vpns:
