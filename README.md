@@ -1,26 +1,35 @@
-# 8k37 Home Assistant Add-ons & Integrations
+# 8k37 Home Assistant Add-ons
 
-Домашний репозиторий: аддоны для Home Assistant и кастомная интеграция.
+Домашний репозиторий аддонов для Home Assistant.
 
 ## Состав
 
 | Компонент | Что это |
 |---|---|
+| [`mihomo/`](mihomo/) | Аддон: Mihomo (Clash Meta) — HTTP/SOCKS5 прокси с веб-панелью metacubexd, режим шлюза (прозрачный перехват), подписки, сторож трафика. Домены ChatGPT/OpenAI можно направить через FoxyVPN (опция `foxyvpn_upstream`) |
+| [`foxyvpn/`](foxyvpn/) | Аддон: FoxyVPN — локальный SOCKS5 (порт 1080) через Firefox VPN (Mozilla Guardian): HTTP/2 CONNECT-туннель к сети Fastly. Логин headless (креды через переменные окружения), импорт готовых токенов (`tokens_json`/`tokens_file`), обход Fastly anti-bot через cookie из браузера (опция `cookies`) |
+| [`3x-ui/`](3x-ui/) | Аддон: панель управления Xray (Vmess, Vless, Trojan, ...) |
 | [`vkbot/`](vkbot/) | Аддон: VK-бот с персистентной очередью сообщений (текст, фото, видео), веб-интерфейсом и HTTP API |
 | [`custom_components/vkbot/`](custom_components/vkbot/) | Интеграция HA (HACS): notify-сущность, сенсоры статистики, сервис `vkbot.send` |
-| [`mihomo/`](mihomo/) | Аддон: Mihomo (Clash Meta) — HTTP/SOCKS5 прокси с внешней панелью |
-| [`3x-ui/`](3x-ui/) | Аддон: панель управления Xray (Vmess, Vless, Trojan, ...) |
 
 ## Установка аддонов
 
 1. Home Assistant → Настройки → Дополнения → Магазин дополнений → три точки → Репозитории
-2. Добавьте `https://github.com/8k37/addons_hass`
+2. Добавьте `https://github.com/8k37/addon_mihomo`
 3. Обновите список и установите нужный аддон
 
 ## Установка интеграции VK Bot (HACS)
 
-1. HACS → три точки → Пользовательский репозиторий → категория «Integration» → `https://github.com/8k37/addons_hass`
+1. HACS → три точки → Пользовательский репозиторий → категория «Integration» → `https://github.com/8k37/addon_mihomo`
 2. Установите «VK Bot», перезапустите HA
 3. Настройки → Устройства и службы → Добавить интеграцию → «VK Bot»
 
-Подробности — в [vkbot/DOCS.md](vkbot/DOCS.md).
+## Связка Mihomo + FoxyVPN (ChatGPT через FoxyVPN)
+
+Схема: домены ChatGPT/OpenAI уходят в интернет через туннель Firefox VPN, остальной трафик — как настроено в Mihomo.
+
+1. **FoxyVPN**: войдите в аккаунт Firefox (см. [foxyvpn/DOCS.md](foxyvpn/DOCS.md)). Если Fastly отдаёт captcha — решите её в браузере на https://accounts.firefox.com/ и вставьте cookie из DevTools (F12 → Network → первый запрос → `cookie:`) в опцию `cookies`, либо вставьте готовый токен в `tokens_json`
+2. **Mihomo**: включите `gateway_mode`, опция `foxyvpn_upstream: 127.0.0.1:1080` (по умолчанию) — аддон сам добавит SOCKS5-прокси FoxyVPN, сниффер TLS SNI и правила `DOMAIN-SUFFIX` (chatgpt.com, openai.com, oaistatic.com, oaiusercontent.com, sora.com, chat.com)
+3. **Маршрутизация**: трафик к этим доменам должен приходить на хост HA. Либо укажите на клиентах шлюз = IP хоста HA, либо на MikroTik добавьте домены в address-list, который маршрутизируется на HA (в нашей сети — `to_vpn_list` → `to_vpn_table` → 192.168.88.254)
+
+Подробности — в [mihomo/README.md](mihomo/README.md) и [foxyvpn/DOCS.md](foxyvpn/DOCS.md).
