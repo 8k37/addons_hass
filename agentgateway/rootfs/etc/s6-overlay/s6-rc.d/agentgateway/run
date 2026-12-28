@@ -1,0 +1,72 @@
+#!/command/with-contenv bashio
+# vim: ft=bash
+# shellcheck shell=bash
+set -e
+
+CONFIG_FILE="$(bashio::config 'config_file' '/share/agentgateway/config.yaml')"
+CONFIG_DIR="$(dirname "${CONFIG_FILE}")"
+DATA_DIR="/data"
+OPTIONS_JSON="${DATA_DIR}/options.json"
+
+export HOME="${DATA_DIR}"
+
+mkdir -p "${CONFIG_DIR}" "${DATA_DIR}"
+
+# При первом запуске создаём конфиг по умолчанию
+if [ ! -f "${CONFIG_FILE}" ]; then
+    bashio::log.info "Конфиг не найден, создаю ${CONFIG_FILE}..."
+    cp /etc/agentgateway/config.yaml.default "${CONFIG_FILE}"
+    bashio::log.warning "Отредактируйте ${CONFIG_FILE} или настройте шлюз через веб-интерфейс /ui/."
+fi
+
+# Ключи провайдеров из настроек аддона -> переменные окружения.
+# В конфиге agentgateway они подставляются как $OPENAI_API_KEY и т.п.
+export_key() {
+    local option="$1"
+    local var="$2"
+    local value
+    value="$(bashio::config "${option}" '')"
+    if [ -n "${value}" ]; then
+        export "${var}=${value}"
+        bashio::log.info "Переменная ${var} задана в настройках аддона."
+    fi
+}
+
+export_key openai_api_key OPENAI_API_KEY
+export_key anthropic_api_key ANTHROPIC_API_KEY
+export_key gemini_api_key GEMINI_API_KEY
+export_key deepseek_api_key DEEPSEEK_API_KEY
+export_key openrouter_api_key OPENROUTER_API_KEY
+
+# Произвольные переменные окружения: список строк "KEY=VALUE"
+if [ -f "${OPTIONS_JSON}" ]; then
+    while IFS= read -r entry; do
+        [ -n "${entry}" ] || continue
+        if [[ "${entry}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            export "${entry}"
+            bashio::log.info "Переменная ${entry%%=*} задана через extra_env."
+        else
+            bashio::log.warning "extra_env: пропущено значение не в формате KEY=VALUE: ${entry}"
+        fi
+    done < <(jq -r '.extra_env // [] | .[]' "${OPTIONS_JSON}" 2>/dev/null || true)
+fi
+
+# Ключ шифрования MCP-сессий. Генерируем один раз и храним в /data,
+# чтобы он не попадал в конфиг и переживал перезапуски/обновления.
+if [ -z "${SESSION_KEY:-}" ]; then
+    SESSION_KEY_FILE="${DATA_DIR}/session_key"
+    if [ ! -s "${SESSION_KEY_FILE}" ]; then
+        bashio::log.info "Генерирую ключ сессий ${SESSION_KEY_FILE}..."
+        (
+            umask 077
+            head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "${SESSION_KEY_FILE}"
+            echo >> "${SESSION_KEY_FILE}"
+        )
+    fi
+    SESSION_KEY="$(tr -d ' \r\n' < "${SESSION_KEY_FILE}")"
+    export SESSION_KEY
+fi
+
+bashio::log.info "Запуск agentgateway с конфигом ${CONFIG_FILE}"
+bashio::log.info "Веб-панель: http://<IP-адрес-Home-Assistant>:4000/ui/"
+exec /usr/local/bin/agentgateway -f "${CONFIG_FILE}"

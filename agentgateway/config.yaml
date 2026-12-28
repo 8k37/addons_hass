@@ -1,0 +1,39 @@
+# Home Assistant Add-on: agentgateway
+name: agentgateway
+version: "1.8.1"
+slug: agentgateway
+description: agentgateway — AI-шлюз для LLM и MCP (OpenAI, Anthropic, Gemini, ...) со встроенной веб-панелью
+url: https://github.com/agentgateway/agentgateway
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: auto
+host_network: true
+hassio_api: false
+homeassistant_api: false
+map:
+  - share:rw
+ports:
+  4000/tcp: 4000
+ports_description:
+  4000/tcp: agentgateway gateway (LLM/MCP/HTTP + веб-панель /ui/)
+webui: "http://[HOST]:[PORT:4000]/ui/"
+options:
+  config_file: /share/agentgateway/config.yaml
+  openai_api_key: ""
+  anthropic_api_key: ""
+  gemini_api_key: ""
+  deepseek_api_key: ""
+  openrouter_api_key: ""
+  extra_env: []
+schema:
+  config_file: str
+  openai_api_key: password?
+  anthropic_api_key: password?
+  gemini_api_key: password?
+  deepseek_api_key: password?
+  openrouter_api_key: password?
+  extra_env:
+    - str

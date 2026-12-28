@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+#
+# Конфигурация agentgateway.
+# Документация: https://agentgateway.dev/docs/standalone/latest/
+# Схема полей: https://agentgateway.dev/docs/standalone/latest/reference/configuration/
+#
+# Файл можно редактировать вручную или через веб-панель /ui/.
+
+config:
+  database:
+    # SQLite-база для аналитики, логов запросов и API-ключей.
+    url: sqlite:///data/data.db
+
+gateways:
+  default:
+    port: 4000
+
+ui:
+  gateways: default
