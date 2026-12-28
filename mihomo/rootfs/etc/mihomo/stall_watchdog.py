@@ -39,6 +39,14 @@
 #   POST_SWITCH_DELAY сек           — пауза после переключения на выбранный узел,
 #                                    чтобы дать ему раскачаться до возобновления
 #                                    мониторинга (default 10, 0 = без паузы)
+#   RESPECT_MANUAL   0/1            — не трогать селектор, если узел выбран
+#                                    ВРУЧНУЮ (в группе стоит конкретный узел:
+#                                    не AUTO и не выбор самого сторожа).
+#                                    Сторож управляет группой только пока в ней
+#                                    выбран AUTO или пока стоит узел, который
+#                                    выставил он сам (default 1 = включено).
+#                                    Так ручной выбор в селекторе не сбрасывается
+#                                    ни замерами скорости, ни срабатываниями.
 # ==============================================================================
 
 import json
@@ -106,6 +114,7 @@ CACHE_TTL = env_int("CACHE_TTL", 600)
 EMERGENCY_AFTER = env_int("EMERGENCY_AFTER", 10)
 PRE_TEST_DELAY = env_int("PRE_TEST_DELAY", 10)
 POST_SWITCH_DELAY = env_int("POST_SWITCH_DELAY", 10)
+RESPECT_MANUAL = env_str("RESPECT_MANUAL", "1").lower() in ("1", "true")
 STATE_FILE = env_str("STATE_FILE", "/etc/mihomo/.stall_state")
 EMPTY_CHECK_INTERVAL = env_int("EMPTY_CHECK_INTERVAL", 10)
 
@@ -318,8 +327,9 @@ def cache_save(cache):
 
 # ------------------------------------------------------------- состояние ---
 def state_read():
-    """(серия аварийных срабатываний, последние аварийные выборы через '|')"""
-    counter, recent = 0, ""
+    """(серия аварийных срабатываний, последние аварийные выборы через '|',
+    узел, выставленный в селектор самим сторожем)"""
+    counter, recent, wd_node = 0, "", ""
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             lines = [l.rstrip("\n") for l in f]
@@ -327,15 +337,20 @@ def state_read():
             counter = int(lines[0])
         if len(lines) > 1:
             recent = lines[1]
+        if len(lines) > 2:
+            wd_node = lines[2]
     except Exception:
         pass
-    return counter, recent
+    return counter, recent, wd_node
 
 
-def state_write(counter, recent):
+def state_write(counter, recent, wd_node=None):
+    """wd_node=None — сохранить прежнее значение (узел, выставленный сторожем)."""
+    if wd_node is None:
+        _, _, wd_node = state_read()
     try:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
-            f.write("%d\n%s\n" % (counter, recent))
+            f.write("%d\n%s\n%s\n" % (counter, recent, wd_node))
     except Exception:
         pass
 
@@ -470,6 +485,7 @@ def main():
     stall = 0
     last_total = None
     last_empty_check = 0.0
+    last_manual_log = 0.0
     cache = cache_load()
 
     while True:
@@ -602,7 +618,20 @@ def main():
                  if v[0] > 0 and (CACHE_TTL <= 0 or (now_ts - v[1]) <= CACHE_TTL)}
 
         # Аварийный режим: серия срабатываний без результата — меняем узел вслепую
-        counter, recent = state_read()
+        counter, recent, wd_node = state_read()
+
+        # Ручной выбор: в селекторе закреплен конкретный узел пользователем —
+        # группу не трогаем (ни замерами скорости, ни переключениями), иначе
+        # ручной выбор сбрасывается. Управляем только пока стоит AUTO или узел,
+        # выставленный самим сторожем (wd_node). Лог — не чаще раза в 5 минут.
+        if RESPECT_MANUAL and cur and cur not in GROUP_NAMES and cur != wd_node:
+            if time.time() - last_manual_log >= 300:
+                last_manual_log = time.time()
+                log("INFO", "В %s вручную закреплен узел «%s» — не переключаю "
+                    "(stall_respect_manual=true), тест скорости пропущен"
+                    % (GROUP_NAME, cur))
+            continue
+
         if EMERGENCY_AFTER > 0 and counter >= EMERGENCY_AFTER:
             pick = emergency_pick(nodes, cur, recent)
             if pick:
@@ -612,7 +641,8 @@ def main():
                 rl = [x for x in recent.split("|") if x]
                 if pick not in rl:
                     rl.append(pick)
-                state_write(0, "|".join(rl[-5:]))
+                # аварийное переключение — тоже «выбор сторожа»: запоминаем
+                state_write(0, "|".join(rl[-5:]), pick)
                 continue
 
         # Защита от повторного запуска: пока предыдущий тест скорости не
@@ -706,7 +736,7 @@ def main():
             state_write(0, recent)  # нормальное срабатывание: серия прервана
         elif best_node:
             node = best_node
-            counter, _ = state_read()
+            counter, _, _ = state_read()
             state_write(counter + 1, recent)
             if MIN_SPEED_BPS > 0 and best_speed < MIN_SPEED_BPS:
                 log("WARNING", "Никто не дотянул до %d байт/с — переключаю на самого быстрого: "
@@ -720,6 +750,12 @@ def main():
 
         log("INFO", "Переключаю %s на %s" % (GROUP_NAME, node))
         switch_and_retest(node)
+        # Запоминаем узел, выставленный сторожем: пока стоит он — сторожу можно
+        # продолжать управлять группой, ручной выбор пользователя это не задевает.
+        _, _, prev_wd = state_read()
+        if prev_wd != node:
+            c2, r2, _ = state_read()
+            state_write(c2, r2, node)
         # Дать новому узлу раскачаться: после переключения ждем
         # POST_SWITCH_DELAY секунд до возобновления мониторинга простоя.
         if POST_SWITCH_DELAY > 0:

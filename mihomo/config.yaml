@@ -47,6 +47,9 @@ options:
   stall_emergency_after: 10
   stall_pre_test_delay_sec: 10
   stall_post_switch_delay_sec: 10
+  # Не трогать селектор, если узел выбран вручную (stall_watchdog переключает
+  # группы только пока в селекторе стоит AUTO или узел, выбранный самим сторожем)
+  stall_respect_manual: true
   speedtest_url: http://speed.cloudflare.com/__down?bytes=2000000
   config_file: /share/mihomo/config.yaml
   mode: rule
@@ -67,6 +70,7 @@ schema:
   stall_emergency_after: "int(0,3600)?"
   stall_pre_test_delay_sec: "int(0,600)?"
   stall_post_switch_delay_sec: "int(0,600)?"
+  stall_respect_manual: bool?
   speedtest_url: "str?"
   config_file: str
   mode: "list(global|rule|direct)"

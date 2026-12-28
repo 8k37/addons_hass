@@ -354,6 +354,7 @@ if [ "$(jq '.subscriptions // [] | length' "${OPTIONS_JSON}" 2>/dev/null || echo
         EMERGENCY_AFTER="$(bashio::config 'stall_emergency_after' 10)" \
         PRE_TEST_DELAY="$(bashio::config 'stall_pre_test_delay_sec' 10)" \
         POST_SWITCH_DELAY="$(bashio::config 'stall_post_switch_delay_sec' 10)" \
+        RESPECT_MANUAL="$(bashio::config 'stall_respect_manual' 'true')" \
         SOCKS_PORT="$(bashio::config 'socks_port' 7891)" \
         API_SECRET="$(yq -r '.secret // ""' "${CONFIG_FILE}" 2>/dev/null || true)" \
         GROUP_NAME="$(yq -r '(.proxy-groups // [])[] | select(.type == "select") | .name' "${CONFIG_FILE}" 2>/dev/null | head -n1)" \
