@@ -104,7 +104,7 @@
 - Если HA-хост станет недоступен как шлюз — клиенты потеряют интернет, поэтому не указывайте его шлюзом по умолчанию на роутере, не убедившись, что всё работает.
 - Аддон должен быть запущен до того, как клиенты начнут его использовать.
 
-## ChatGPT/OpenAI через FoxyVPN
+## ChatGPT/OpenAI и Google AI Studio через FoxyVPN
 
 Опция **`foxyvpn_upstream`** (по умолчанию `127.0.0.1:1080`) подключает локальный
 SOCKS5-прокси аддона [FoxyVPN](../foxyvpn/) как выход для доменов ChatGPT/OpenAI.
@@ -114,7 +114,9 @@ SOCKS5-прокси аддона [FoxyVPN](../foxyvpn/) как выход для
 - добавляет прокси `FoxyVPN` (socks5 → `foxyvpn_upstream`) в конфиг;
 - включает сниффер (TLS SNI / QUIC) — домен определяется у перехваченного по IP трафика;
 - добавляет правила в начало списка:
-  `DOMAIN-SUFFIX` → `FoxyVPN` для `chatgpt.com`, `openai.com`, `oaistatic.com`, `oaiusercontent.com`, `sora.com`, `chat.com`.
+  `DOMAIN-SUFFIX` → `FoxyVPN` для `chatgpt.com`, `openai.com`, `oaistatic.com`, `oaiusercontent.com`, `sora.com`, `chat.com`,
+  а также Google AI Studio: `aistudio.google.com`, `makersuite.google.com`, `ai.google.dev`,
+  `generativelanguage.googleapis.com`, `alkalimakersuite-pa.clients6.google.com`.
 
 Требование: перехваченный трафик должен попадать в mihomo — включите
 `gateway_mode` и направьте на хост HA трафик этих доменов (шлюз/DNS на
