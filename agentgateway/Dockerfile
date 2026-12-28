@@ -6,7 +6,7 @@ ARG BUILD_ARCH
 ARG AGENTGATEWAY_VERSION
 
 RUN set -eux; \
-    apk add --no-cache ca-certificates curl tzdata jq; \
+    apk add --no-cache ca-certificates curl tzdata jq python3; \
     case "${BUILD_ARCH}" in \
       amd64)   AGW_ARCH="amd64" ;; \
       aarch64) AGW_ARCH="arm64" ;; \

@@ -1,0 +1,4 @@
+#!/command/with-contenv bashio
+# vim: ft=bash
+# Ingress-прокси: панель agentgateway внутри Home Assistant (панель/Ingress).
+exec python3 /etc/agentgateway/ingress_proxy.py

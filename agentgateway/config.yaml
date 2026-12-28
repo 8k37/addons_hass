@@ -1,6 +1,6 @@
 # Home Assistant Add-on: agentgateway
 name: agentgateway
-version: "1.8.1"
+version: "1.8.2"
 slug: agentgateway
 description: agentgateway — AI-шлюз для LLM и MCP (OpenAI, Anthropic, Gemini, ...) со встроенной веб-панелью
 url: https://github.com/agentgateway/agentgateway
@@ -20,6 +20,12 @@ ports:
 ports_description:
   4000/tcp: agentgateway gateway (LLM/MCP/HTTP + веб-панель /ui/)
 webui: "http://[HOST]:[PORT:4000]/ui/"
+ingress: true
+ingress_port: 4010
+ingress_entry: "ui/"
+panel_icon: mdi:robot-outline
+panel_title: Agent Gateway
+panel_admin: true
 options:
   config_file: /share/agentgateway/config.yaml
   openai_api_key: ""

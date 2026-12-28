@@ -10,7 +10,8 @@ MCP-серверов, политик и аналитики.
 1. Установите аддон и запустите его.
 2. При первом старте автоматически создаётся конфиг `/share/agentgateway/config.yaml`
    (его можно править вручную или через веб-панель).
-3. Откройте веб-панель: `http://<IP-адрес-Home-Assistant>:4000/ui/`.
+3. Откройте веб-панель: иконка **Agent Gateway** в боковой панели Home Assistant
+   (Ingress) или напрямую `http://<IP-адрес-Home-Assistant>:4000/ui/`.
    Там же доступна страница **LLM → Client Setup** с готовыми сниппетами для OpenCode,
    Claude Code, Cursor, OpenAI SDK и т.д.
 
@@ -120,9 +121,11 @@ MCP-эндпоинт шлюза: `http://<IP-адрес-Home-Assistant>:4000/mcp
   (basicAuth, JWT, OIDC) — см. https://agentgateway.dev/docs/standalone/latest/documentation/setup/ui/secure-ui/
 - Если меняете порт шлюза в конфиге, веб-панель будет доступна на новом порту
   (`http://<IP-HA>:<новый-порт>/ui/`).
-- Аддон не использует Home Assistant ingress: панель agentgateway формирует абсолютные
-  пути `/ui/...`, поэтому открывайте её по прямому адресу (кнопка «Открыть веб-интерфейс»
-  или `http://<IP-HA>:4000/ui/`).
+- Аддон не открывает веб-панель напрямую из HA UI по старой схеме: панель
+  доступна через **Ingress** — иконка «Agent Gateway» в боковой панели HA
+  (или кнопка на странице аддона). Прямой доступ: `http://<IP-HA>:4000/ui/`.
+  Ingress работает через встроенный прокси аддона (порт `4010`): он
+  переписывает `<base href>` панели под ingress-префикс `/api/hassio_ingress/<token>/`.
 
 ## Версия agentgateway
 
