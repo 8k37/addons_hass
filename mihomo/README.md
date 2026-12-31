@@ -108,10 +108,11 @@
 - Если HA-хост станет недоступен как шлюз — клиенты потеряют интернет, поэтому не указывайте его шлюзом по умолчанию на роутере, не убедившись, что всё работает.
 - Аддон должен быть запущен до того, как клиенты начнут его использовать.
 
-## ChatGPT/OpenAI и Google AI Studio через FoxyVPN
+## ChatGPT/OpenAI, Google AI Studio и Meta Quest через FoxyVPN
 
 Опция **`foxyvpn_upstream`** (по умолчанию `127.0.0.1:1080`) подключает локальный
-SOCKS5-прокси аддона [FoxyVPN](../foxyvpn/) как выход для доменов ChatGPT/OpenAI.
+SOCKS5-прокси аддона [FoxyVPN](../foxyvpn/) как выход для доменов ChatGPT/OpenAI,
+Google AI Studio и Meta Quest.
 
 При старте аддон автоматически:
 
@@ -120,7 +121,11 @@ SOCKS5-прокси аддона [FoxyVPN](../foxyvpn/) как выход для
 - добавляет правила в начало списка:
   `DOMAIN-SUFFIX` → `FoxyVPN` для `chatgpt.com`, `openai.com`, `oaistatic.com`, `oaiusercontent.com`, `sora.com`, `chat.com`,
   а также Google AI Studio: `aistudio.google.com`, `makersuite.google.com`, `ai.google.dev`,
-  `generativelanguage.googleapis.com`, `alkalimakersuite-pa.clients6.google.com`.
+  `generativelanguage.googleapis.com`, `alkalimakersuite-pa.clients6.google.com`;
+- добавляет правила Meta Quest: `meta.com`, `oculus.com`, `oculuscdn.com`,
+  `facebook.com`, `facebook.net`, `fbcdn.net`, `fbcdn.com`, `fb.com`, `fb.me`,
+  `fbsbx.com`, `facebook-hardware.com`, `messenger.com`, `m.me`, `msngr.com`,
+  `crashlytics.com`.
 
 Требование: перехваченный трафик должен попадать в mihomo — включите
 `gateway_mode` и направьте на хост HA трафик этих доменов (шлюз/DNS на
