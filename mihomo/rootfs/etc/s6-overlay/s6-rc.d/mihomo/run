@@ -148,6 +148,19 @@ fi
 # шлюзом для этих доменов): REDIRECT -> сниффер снимает SNI -> правило
 # DOMAIN-SUFFIX -> SOCKS5 FoxyVPN. Без привязки к IP — устойчиво к смене IP.
 # ==============================================================================
+# MAC очков Meta Quest: весь TCP с него заворачивается в отдельный listener
+# foxy-quest (порт 7894), который сразу отправляет трафик в FoxyVPN. Правило
+# iptables по --mac-source добавляется ниже в gateway_mode.
+FOXY_QUEST_MAC_RAW="$(bashio::config 'foxyvpn_quest_mac' '' | tr -d '[:space:]' | tr 'A-F' 'a-f')"
+QUEST_MAC=""
+if [ -n "${FOXY_QUEST_MAC_RAW}" ]; then
+    if [[ "${FOXY_QUEST_MAC_RAW}" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]]; then
+        QUEST_MAC="${FOXY_QUEST_MAC_RAW}"
+    else
+        bashio::log.warning "foxyvpn_quest_mac='${FOXY_QUEST_MAC_RAW}' — неверный MAC (нужен AA:BB:CC:DD:EE:FF), правило по MAC отключено."
+    fi
+fi
+
 FOXY_UP="$(bashio::config 'foxyvpn_upstream' '')"
 if [ -n "${FOXY_UP}" ]; then
     FHOST="${FOXY_UP%%:*}"
@@ -161,6 +174,16 @@ if [ -n "${FOXY_UP}" ]; then
     # Сниффер: достаём домен из TLS SNI/QUIC у перехваченного по IP трафика
     if ! yq -e '.sniffer.enable == true' "${CONFIG_FILE}" >/dev/null 2>&1; then
         yq -i '.sniffer = {"enable": true, "parse-pure-ip": true, "override-destination": true, "sniff": {"TLS": {"ports": [443, 8443]}, "QUIC": {"ports": [443, 8443]}}}' "${CONFIG_FILE}"
+    fi
+
+    # Meta Quest по MAC: отдельный redir-listener, который сразу отправляет
+    # весь трафик в FoxyVPN (без привязки к домену/IP). Пересоздаём идемпотентно.
+    yq -i '.listeners = ((.listeners // []) | map(select(.name != "foxy-quest")))' "${CONFIG_FILE}"
+    yq -i '.rules = ((.rules // []) | map(select(. != "IN-NAME,foxy-quest,FoxyVPN")))' "${CONFIG_FILE}"
+    if [ -n "${QUEST_MAC}" ]; then
+        yq -i '.listeners = ((.listeners // []) + [{"name": "foxy-quest", "type": "redir", "listen": "0.0.0.0", "port": 7894, "proxy": "FoxyVPN"}])' "${CONFIG_FILE}"
+        yq -i '.rules = (["IN-NAME,foxy-quest,FoxyVPN"] + (.rules // []))' "${CONFIG_FILE}"
+        bashio::log.info "FoxyVPN: весь TCP с MAC ${QUEST_MAC} -> FoxyVPN (listener foxy-quest :7894)."
     fi
 
     # Правила — в начало списка (пересоздаём, не дублируем)
@@ -177,6 +200,11 @@ if [ -n "${FOXY_UP}" ]; then
              messenger.com m.me msngr.com crashlytics.com; do
         yq -i ".rules = ([\"DOMAIN-SUFFIX,${d},FoxyVPN\"] + (.rules // [] | map(select(. != \"DOMAIN-SUFFIX,${d},FoxyVPN\"))))" "${CONFIG_FILE}"
     done
+else
+    # FoxyVPN отключён — убираем listener/правило по MAC, чтобы конфиг не
+    # ссылался на несуществующий прокси FoxyVPN.
+    yq -i '.listeners = ((.listeners // []) | map(select(.name != "foxy-quest")))' "${CONFIG_FILE}"
+    yq -i '.rules = ((.rules // []) | map(select(. != "IN-NAME,foxy-quest,FoxyVPN")))' "${CONFIG_FILE}"
 fi
 
 # Режим работы (global/rule/direct) — применяем при каждом старте
@@ -323,6 +351,15 @@ EOF
                    172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4; do
             iptables -t nat -A MIHOMO_GW -d "${net}" -j RETURN 2>/dev/null || true
         done
+        # Трафик с MAC очков — в отдельный listener foxy-quest (порт 7894),
+        # всё, что попадёт туда, уходит в FoxyVPN (блок foxyvpn_upstream выше).
+        if [ -n "${QUEST_MAC}" ] && [ -n "${FOXY_UP}" ]; then
+            if iptables -t nat -A MIHOMO_GW -p tcp -m mac --mac-source "${QUEST_MAC}" -j REDIRECT --to-ports 7894 2>/dev/null; then
+                bashio::log.info "Трафик с MAC ${QUEST_MAC} -> FoxyVPN (REDIRECT :7894)."
+            else
+                bashio::log.warning "Не удалось добавить iptables-правило по MAC ${QUEST_MAC} (модуль xt_mac недоступен?)."
+            fi
+        fi
         # Весь остальной TCP — в mihomo (redir-port)
         iptables -t nat -A MIHOMO_GW -p tcp -j REDIRECT --to-ports 7893 2>/dev/null || true
         iptables -t nat -A PREROUTING -i "${LAN_IF}" -j MIHOMO_GW 2>/dev/null || true

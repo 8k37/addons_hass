@@ -112,7 +112,7 @@
 
 Опция **`foxyvpn_upstream`** (по умолчанию `127.0.0.1:1080`) подключает локальный
 SOCKS5-прокси аддона [FoxyVPN](../foxyvpn/) как выход для доменов ChatGPT/OpenAI,
-Google AI Studio и Meta Quest.
+Google AI Studio и Meta Quest, а также для всего трафика с MAC очков Meta Quest.
 
 При старте аддон автоматически:
 
@@ -125,13 +125,23 @@ Google AI Studio и Meta Quest.
 - добавляет правила Meta Quest: `meta.com`, `oculus.com`, `oculuscdn.com`,
   `facebook.com`, `facebook.net`, `fbcdn.net`, `fbcdn.com`, `fb.com`, `fb.me`,
   `fbsbx.com`, `facebook-hardware.com`, `messenger.com`, `m.me`, `msngr.com`,
-  `crashlytics.com`.
+  `crashlytics.com`;
+- добавляет вход (listener) `foxy-quest` (`type: redir`, порт `7894`, `proxy: FoxyVPN`)
+  и правило `IN-NAME,foxy-quest,FoxyVPN` — весь трафик, попавший на этот порт,
+  идёт в FoxyVPN независимо от домена/IP;
+- в `gateway_mode` добавляет в цепочку iptables `MIHOMO_GW` правило
+  `-p tcp -m mac --mac-source <MAC> -j REDIRECT --to-ports 7894` для MAC из
+  опции **`foxyvpn_quest_mac`** (по умолчанию `B4:17:A8:C8:DB:02`). Пустое
+  значение отключает маршрутизацию по MAC.
 
 Требование: перехваченный трафик должен попадать в mihomo — включите
 `gateway_mode` и направьте на хост HA трафик этих доменов (шлюз/DNS на
 клиентах, либо policy-routing на роутере, как в нашей сети MikroTik:
-`to_vpn_list` → `to_vpn_table` → IP хоста HA). Поставьте `foxyvpn_upstream` в
-пустое значение, чтобы отключить интеграцию.
+`to_vpn_list` → `to_vpn_table` → IP хоста HA). Для правила по MAC клиент
+должен быть в одном L2-сегменте с хостом HA и его трафик должен приходить на
+хост HA напрямую (шлюз/DNS = HA); если роутер маршрутизирует трафик на HA на
+L3, источником на входе будет MAC роутера, а не устройства. Поставьте
+`foxyvpn_upstream` в пустое значение, чтобы отключить интеграцию.
 
 ## Примечания
 
