@@ -32,12 +32,37 @@
 | `gemini_api_key` | Ключ Google Gemini → `GEMINI_API_KEY` и `GOOGLE_GENERATIVE_AI_API_KEY`. |
 | `deepseek_api_key` | Ключ DeepSeek → `DEEPSEEK_API_KEY`. |
 | `openrouter_api_key` | Ключ OpenRouter → `OPENROUTER_API_KEY`. |
+| `github_token` | Personal access token GitHub → `GH_TOKEN` и `GITHUB_TOKEN`; включает `gh` CLI и `git` по HTTPS. |
 | `extra_env` | Список строк `KEY=VALUE` — дополнительные переменные окружения сервера (например, `HTTP_PROXY=http://...`, `GITHUB_TOKEN=...`). |
 
 Ключи провайдеров из опций и `extra_env` передаются в окружение сервера:
 OpenCode сам подхватывает стандартные переменные подключённых провайдеров.
 Также можно подключить провайдера прямо в веб-интерфейсе (`/connect`), тогда
 учётные данные сохранятся в базе в `/data`.
+
+## Авторизация GitHub
+
+В образе установлен GitHub CLI (`gh`). Чтобы агент мог работать с GitHub по
+HTTPS (`git clone/pull/push` и команды `gh`), задайте опцию `github_token` —
+Personal Access Token (classic или fine-grained) с доступом к нужным
+репозиториям. Для классического токена нужны scopes `repo`, `workflow`, а для
+полноценной работы `gh` с организациями — ещё `read:org`.
+
+Токен передаётся серверу как `GH_TOKEN` и `GITHUB_TOKEN`, а `git` настраивается
+на credential helper `gh auth git-credential`. Проверка:
+
+```bash
+gh auth status
+git ls-remote https://github.com/<владелец>/<репозиторий>.git
+```
+
+Альтернативы:
+
+- указать `GH_TOKEN=<токен>` в `extra_env`;
+- выполнить `gh auth login` в терминале агента — конфиг сохранится в
+  `/data/.config/gh/hosts.yml`;
+- для SSH положите ключ в `/data/.ssh` (`HOME=/data`) и добавьте публичный
+  ключ в GitHub.
 
 ## Конфигурация OpenCode
 

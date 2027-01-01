@@ -23,6 +23,9 @@ configuration:
   openrouter_api_key:
     name: Ключ OpenRouter
     description: Передаётся серверу как OPENROUTER_API_KEY.
+  github_token:
+    name: Токен GitHub
+    description: Personal access token для gh CLI и git по HTTPS (передаётся как GH_TOKEN и GITHUB_TOKEN). Для классического токена нужны scopes repo, workflow и при необходимости read:org.
   extra_env:
     name: Дополнительные переменные окружения
     description: Список строк KEY=VALUE (например, HTTP_PROXY=..., OPENCODE_MODEL=...).

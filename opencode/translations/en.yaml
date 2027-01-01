@@ -23,6 +23,9 @@ configuration:
   openrouter_api_key:
     name: OpenRouter API key
     description: Exported to the server as OPENROUTER_API_KEY.
+  github_token:
+    name: GitHub token
+    description: Personal access token for gh CLI and git over HTTPS (exported as GH_TOKEN and GITHUB_TOKEN). A classic token needs repo, workflow and optionally read:org scopes.
   extra_env:
     name: Extra environment variables
     description: List of KEY=VALUE lines (for example HTTP_PROXY=..., OPENCODE_MODEL=...).

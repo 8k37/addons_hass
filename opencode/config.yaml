@@ -1,6 +1,6 @@
 # Home Assistant Add-on: OpenCode
 name: OpenCode
-version: "2.7.0"
+version: "2.7.1"
 slug: opencode
 description: OpenCode server — AI-агент для кода с веб-интерфейсом и HTTP API
 url: https://opencode.ai
@@ -34,6 +34,7 @@ options:
   gemini_api_key: ""
   deepseek_api_key: ""
   openrouter_api_key: ""
+  github_token: ""
   extra_env: []
 schema:
   password: password?
@@ -44,5 +45,6 @@ schema:
   gemini_api_key: password?
   deepseek_api_key: password?
   openrouter_api_key: password?
+  github_token: password?
   extra_env:
     - str

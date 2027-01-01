@@ -6,7 +6,7 @@ ARG BUILD_ARCH
 ARG OPENCODE_VERSION
 
 RUN set -eux; \
-    apk add --no-cache bash ca-certificates curl git jq libgcc libstdc++ nodejs npm openssh-client ripgrep tzdata; \
+    apk add --no-cache bash ca-certificates curl git github-cli jq libgcc libstdc++ nodejs npm openssh-client ripgrep tzdata; \
     case "${BUILD_ARCH}" in \
       amd64)   OC_PKG="cli-linux-x64-baseline-musl" ;; \
       aarch64) OC_PKG="cli-linux-arm64-musl" ;; \
