@@ -1,0 +1,28 @@
+configuration:
+  password:
+    name: Пароль сервера
+    description: Пароль для входа в веб-интерфейс и HTTP API (логин opencode). Если пусто — генерируется случайный и сохраняется в /data/opencode_password.
+  workspace_dir:
+    name: Рабочая папка
+    description: Проект, с которым работает OpenCode (по умолчанию /share/opencode). Доступен из Samba/File editor.
+  config_file:
+    name: Файл конфигурации
+    description: Путь к конфигу OpenCode (обычно /share/opencode/opencode.jsonc). Создаётся при первом запуске.
+  openai_api_key:
+    name: Ключ OpenAI
+    description: Передаётся серверу как OPENAI_API_KEY.
+  anthropic_api_key:
+    name: Ключ Anthropic
+    description: Передаётся серверу как ANTHROPIC_API_KEY.
+  gemini_api_key:
+    name: Ключ Google Gemini
+    description: Передаётся серверу как GEMINI_API_KEY и GOOGLE_GENERATIVE_AI_API_KEY.
+  deepseek_api_key:
+    name: Ключ DeepSeek
+    description: Передаётся серверу как DEEPSEEK_API_KEY.
+  openrouter_api_key:
+    name: Ключ OpenRouter
+    description: Передаётся серверу как OPENROUTER_API_KEY.
+  extra_env:
+    name: Дополнительные переменные окружения
+    description: Список строк KEY=VALUE (например, HTTP_PROXY=..., OPENCODE_MODEL=...).

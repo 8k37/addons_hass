@@ -1,0 +1,48 @@
+# Home Assistant Add-on: OpenCode
+name: OpenCode
+version: "2.7.0"
+slug: opencode
+description: OpenCode server — AI-агент для кода с веб-интерфейсом и HTTP API
+url: https://opencode.ai
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: auto
+host_network: true
+hassio_api: false
+homeassistant_api: false
+map:
+  - share:rw
+ports:
+  4096/tcp: 4096
+ports_description:
+  4096/tcp: OpenCode API и веб-интерфейс
+webui: "http://[HOST]:[PORT:4096]/"
+ingress: true
+ingress_port: 4096
+panel_icon: mdi:code-tags
+panel_title: OpenCode
+panel_admin: true
+options:
+  password: ""
+  workspace_dir: /share/opencode
+  config_file: /share/opencode/opencode.jsonc
+  openai_api_key: ""
+  anthropic_api_key: ""
+  gemini_api_key: ""
+  deepseek_api_key: ""
+  openrouter_api_key: ""
+  extra_env: []
+schema:
+  password: password?
+  workspace_dir: str?
+  config_file: str?
+  openai_api_key: password?
+  anthropic_api_key: password?
+  gemini_api_key: password?
+  deepseek_api_key: password?
+  openrouter_api_key: password?
+  extra_env:
+    - str

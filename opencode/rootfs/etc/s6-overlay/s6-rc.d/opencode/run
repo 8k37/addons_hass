@@ -1,0 +1,88 @@
+#!/command/with-contenv bashio
+# vim: ft=bash
+# shellcheck shell=bash
+set -e
+
+CONFIG_FILE="$(bashio::config 'config_file' '/share/opencode/opencode.jsonc')"
+CONFIG_DIR="$(dirname "${CONFIG_FILE}")"
+WORKSPACE_DIR="$(bashio::config 'workspace_dir' '/share/opencode')"
+PORT="4096"
+DATA_DIR="/data"
+OPTIONS_JSON="${DATA_DIR}/options.json"
+
+# Всё состояние OpenCode (БД сессий, учётные данные, кэш) — в /data,
+# чтобы переживало перезапуски и обновления аддона.
+export HOME="${DATA_DIR}"
+export XDG_CONFIG_HOME="${DATA_DIR}/.config"
+export XDG_DATA_HOME="${DATA_DIR}/.local/share"
+export XDG_STATE_HOME="${DATA_DIR}/.local/state"
+export XDG_CACHE_HOME="${DATA_DIR}/.cache"
+export OPENCODE_CONFIG="${CONFIG_FILE}"
+
+mkdir -p "${CONFIG_DIR}" "${WORKSPACE_DIR}" "${DATA_DIR}" \
+    "${XDG_CONFIG_HOME}/opencode" "${XDG_DATA_HOME}/opencode" \
+    "${XDG_STATE_HOME}/opencode" "${XDG_CACHE_HOME}/opencode"
+
+# При первом запуске создаём конфиг по умолчанию.
+if [ ! -f "${CONFIG_FILE}" ]; then
+    bashio::log.info "Конфиг не найден, создаю ${CONFIG_FILE}..."
+    cp /etc/opencode/opencode.jsonc.default "${CONFIG_FILE}"
+fi
+
+# Пароль сервера: из настроек аддона или сгенерированный один раз в /data.
+PASSWORD="$(bashio::config 'password' '')"
+if [ -z "${PASSWORD}" ]; then
+    PASSWORD_FILE="${DATA_DIR}/opencode_password"
+    if [ ! -s "${PASSWORD_FILE}" ]; then
+        bashio::log.info "Генерирую пароль OpenCode в ${PASSWORD_FILE}..."
+        (
+            umask 077
+            head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "${PASSWORD_FILE}"
+            echo >> "${PASSWORD_FILE}"
+        )
+    fi
+    PASSWORD="$(tr -d ' \r\n' < "${PASSWORD_FILE}")"
+fi
+export OPENCODE_PASSWORD="${PASSWORD}"
+
+# Ключи провайдеров из настроек аддона -> переменные окружения сервера.
+# OpenCode сам подхватывает стандартные переменные провайдеров.
+export_key() {
+    local option="$1"
+    local var="$2"
+    local value
+    value="$(bashio::config "${option}" '')"
+    if [ -n "${value}" ]; then
+        export "${var}=${value}"
+        bashio::log.info "Переменная ${var} задана в настройках аддона."
+    fi
+}
+
+export_key openai_api_key OPENAI_API_KEY
+export_key anthropic_api_key ANTHROPIC_API_KEY
+export_key gemini_api_key GEMINI_API_KEY
+if [ -n "${GEMINI_API_KEY:-}" ]; then
+    export GOOGLE_GENERATIVE_AI_API_KEY="${GEMINI_API_KEY}"
+fi
+export_key deepseek_api_key DEEPSEEK_API_KEY
+export_key openrouter_api_key OPENROUTER_API_KEY
+
+# Произвольные переменные окружения: список строк "KEY=VALUE"
+if [ -f "${OPTIONS_JSON}" ]; then
+    while IFS= read -r entry; do
+        [ -n "${entry}" ] || continue
+        if [[ "${entry}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            export "${entry}"
+            bashio::log.info "Переменная ${entry%%=*} задана через extra_env."
+        else
+            bashio::log.warning "extra_env: пропущено значение не в формате KEY=VALUE: ${entry}"
+        fi
+    done < <(jq -r '.extra_env // [] | .[]' "${OPTIONS_JSON}" 2>/dev/null || true)
+fi
+
+bashio::log.info "Запуск OpenCode server на порту ${PORT}, рабочая папка ${WORKSPACE_DIR}"
+bashio::log.info "Веб-интерфейс: http://<IP-адрес-Home-Assistant>:${PORT}/ (панель OpenCode в HA — через Ingress)"
+bashio::log.info "HTTP API: Basic auth, логин opencode, пароль: ${PASSWORD}"
+
+cd "${WORKSPACE_DIR}"
+exec /usr/local/bin/opencode serve --hostname 0.0.0.0 --port "${PORT}"

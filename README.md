@@ -10,6 +10,7 @@
 | [`foxyvpn/`](foxyvpn/) | Аддон: FoxyVPN — локальный SOCKS5 (порт 1080) через Firefox VPN (Mozilla Guardian): HTTP/2 CONNECT-туннель к сети Fastly. Логин headless (креды через переменные окружения), импорт готовых токенов (`tokens_json`/`tokens_file`), обход Fastly anti-bot через cookie из браузера (опция `cookies`) |
 | [`3x-ui/`](3x-ui/) | Аддон: панель управления Xray (Vmess, Vless, Trojan, ...) |
 | [`agentgateway/`](agentgateway/) | Аддон: agentgateway — AI-шлюз для LLM (OpenAI, Anthropic, Gemini, ...) и MCP со встроенной веб-панелью (панель открывается через Ingress HA) |
+| [`opencode/`](opencode/) | Аддон: OpenCode server — AI-агент для кода с веб-интерфейсом (панель HA/Ingress и порт 4096), HTTP API и рабочим каталогом в `/share/opencode` |
 | [`vkbot/`](vkbot/) | Аддон: VK-бот с персистентной очередью сообщений (текст, фото, видео), веб-интерфейсом и HTTP API |
 | [`custom_components/vkbot/`](custom_components/vkbot/) | Интеграция HA (HACS): notify-сущность, сенсоры статистики, сервис `vkbot.send` |
 

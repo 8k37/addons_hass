@@ -1,0 +1,28 @@
+configuration:
+  password:
+    name: Server password
+    description: Password for the web UI and HTTP API (username opencode). Leave empty to generate a random one stored in /data/opencode_password.
+  workspace_dir:
+    name: Workspace directory
+    description: Project directory OpenCode works in (default /share/opencode), accessible via Samba/File editor.
+  config_file:
+    name: Config file
+    description: Path to the OpenCode config file (default /share/opencode/opencode.jsonc). Created on first start.
+  openai_api_key:
+    name: OpenAI API key
+    description: Exported to the server as OPENAI_API_KEY.
+  anthropic_api_key:
+    name: Anthropic API key
+    description: Exported to the server as ANTHROPIC_API_KEY.
+  gemini_api_key:
+    name: Google Gemini API key
+    description: Exported to the server as GEMINI_API_KEY and GOOGLE_GENERATIVE_AI_API_KEY.
+  deepseek_api_key:
+    name: DeepSeek API key
+    description: Exported to the server as DEEPSEEK_API_KEY.
+  openrouter_api_key:
+    name: OpenRouter API key
+    description: Exported to the server as OPENROUTER_API_KEY.
+  extra_env:
+    name: Extra environment variables
+    description: List of KEY=VALUE lines (for example HTTP_PROXY=..., OPENCODE_MODEL=...).
