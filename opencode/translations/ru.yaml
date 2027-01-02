@@ -26,6 +26,18 @@ configuration:
   github_token:
     name: Токен GitHub
     description: Personal access token для gh CLI и git по HTTPS (передаётся как GH_TOKEN и GITHUB_TOKEN). Для классического токена нужны scopes repo, workflow и при необходимости read:org.
+  vk_bridge_enabled:
+    name: Уведомления и подтверждения через ВК
+    description: Включает настроенный плагин VK bridge. Итоговые ответы и описания действий передаются ВК. Плагин нужно добавить в конфиг OpenCode; новые задачи из ВК не принимаются.
+  vk_bridge_url:
+    name: Адрес API VK Bot
+    description: Например http://192.168.88.254:8099. Для HTTP в доверенной локальной сети отдельно разрешите vk_bridge_allow_private_http; вне неё используйте HTTPS.
+  vk_bridge_api_token:
+    name: Токен API VK Bot
+    description: Должен совпадать с api_token аддона VK Bot. Передаётся только в заголовке X-Api-Token; не указывайте его в URL.
+  vk_bridge_allow_private_http:
+    name: Разрешить HTTP в доверенной локальной сети
+    description: По умолчанию выключено. Включайте только для доверенной сети — HTTP не шифрует токен и сообщения.
   extra_env:
     name: Дополнительные переменные окружения
     description: Список строк KEY=VALUE (например, HTTP_PROXY=..., OPENCODE_MODEL=...).

@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import ha_client
 import requests
+from bridge import Bridge, BridgeStore, handle_http
 
 # --- Конфигурация из env (задаётся через options аддона) ---
 VK_TOKEN = os.environ.get("VK_TOKEN", "")
@@ -31,7 +32,10 @@ RETRY_LIMIT = int(os.environ.get("RETRY_LIMIT", "5"))
 RETRY_BASE_DELAY = int(os.environ.get("RETRY_BASE_DELAY", "10"))
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "info")
 
-DATA_DIR = "/data"
+BRIDGE_ENABLED = os.environ.get("BRIDGE_ENABLED", "false").lower() == "true"
+BRIDGE = None
+
+DATA_DIR = os.environ.get("VKBOT_DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "queue.db")
 API_BASE = "https://api.vk.com/method"
 API_VERSION = "5.199"
@@ -211,7 +215,8 @@ class QueueDB:
         return cur.rowcount > 0
 
 
-DB = QueueDB(DB_PATH)
+# Initialize in main, not at import: tests and tooling never open production DBs.
+DB = None
 
 # --------------------------------------------------------------------------
 # VK API
@@ -224,13 +229,17 @@ class VkApi:
         self._last_call = 0.0
         self._min_interval = 0.35  # ~3 запроса/сек на токен
 
-    def call(self, method: str, **params) -> dict:
+    def call(self, method: str, _guard=None, **params) -> dict:
+        # Private delivery may expire while waiting behind the shared limiter.
+        # This internal guard is never included in the VK request parameters.
         # Троттлинг: не чаще 1 запроса в 0.35с
         with self._lock:
             wait = self._min_interval - (time.time() - self._last_call)
             if wait > 0:
                 time.sleep(wait)
             self._last_call = time.time()
+        if _guard is not None and not _guard():
+            raise RuntimeError("private delivery cancelled")
         params["access_token"] = self.token
         params["v"] = API_VERSION
         resp = requests.post(f"{API_BASE}/{method}", data=params, timeout=30)
@@ -553,6 +562,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -606,6 +616,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        if path.startswith("/bridge"):
+            handle_http(self, BRIDGE, API_TOKEN)
+            return
         if path in ("/", "/ui"):
             self._serve_page()
         elif path == "/api/events":
@@ -639,6 +652,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path.startswith("/bridge"):
+            handle_http(self, BRIDGE, API_TOKEN)
+            return
         try:
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or b"{}") if length else {}
@@ -667,7 +683,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"ok": False, "error": "not found"})
 
     def log_message(self, fmt, *args):
-        log("debug", f"HTTP {self.address_string()} {fmt % args}")
+        # Bridge URLs may contain identifiers or mistakenly supplied query tokens.
+        if not self.path.split("?")[0].startswith("/bridge"):
+            log("debug", f"HTTP {self.address_string()} {fmt % args}")
 
 
 # --------------------------------------------------------------------------
@@ -675,17 +693,38 @@ class Handler(BaseHTTPRequestHandler):
 # --------------------------------------------------------------------------
 
 def main():
+    global DB, BRIDGE
     if not VK_TOKEN:
         log("fatal", "VK_TOKEN не задан — укажите vk_token в настройках аддона")
         return 1
 
     api = VkApi(VK_TOKEN)
+    bridge_threads = []
+    if BRIDGE_ENABLED:
+        try:
+            if not API_TOKEN.strip():
+                raise ValueError("missing token")
+            user_id = int(os.environ.get("BRIDGE_USER_ID", "0"))
+            group_id = int(os.environ.get("BRIDGE_GROUP_ID", "0"))
+            if user_id <= 0 or group_id <= 0:
+                raise ValueError("invalid identity")
+            BRIDGE = Bridge(BridgeStore(os.path.join(DATA_DIR, "bridge.db")), api,
+                            user_id=user_id, group_id=group_id, stop=STOP, logger=log)
+        except Exception:
+            log("fatal", "Private bridge configuration/storage invalid; startup refused")
+            return 1
+    DB = QueueDB(DB_PATH)
     try:
         me = api.call("users.get")[0]
         log("info", f"VK-токен действителен, бот: {me.get('first_name')} {me.get('last_name')} (id {me.get('id')})")
-    except Exception as e:
-        log("error", f"Проверка токена не удалась: {e}")
+    except Exception:
+        log("error", "Проверка токена VK не удалась")
 
+    if BRIDGE is not None:
+        for name, target in (("bridge-delivery", BRIDGE.worker), ("bridge-long-poll", BRIDGE.long_poll)):
+            thread = threading.Thread(target=target, daemon=True, name=name)
+            bridge_threads.append(thread)
+            thread.start()
     for i in range(WORKERS):
         threading.Thread(target=worker, args=(api,), daemon=True, name=f"worker-{i}").start()
     log("info", f"Запущено воркеров: {WORKERS}, порт API: {API_PORT}")
@@ -703,6 +742,13 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         STOP.set()
+    finally:
+        STOP.set()
+        server.server_close()
+        for thread in bridge_threads:
+            thread.join(timeout=35)
+        if BRIDGE is not None and not any(thread.is_alive() for thread in bridge_threads):
+            BRIDGE.store.close()
     return 0
 
 

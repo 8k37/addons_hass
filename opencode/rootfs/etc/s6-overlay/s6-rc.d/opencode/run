@@ -81,6 +81,14 @@ if [ -n "${GITHUB_TOKEN}" ]; then
     bashio::log.info "GitHub-токен задан: gh CLI и git по HTTPS авторизованы."
 fi
 
+# VK bridge is opt-in. Loading its bundled plugin is an explicit config entry;
+# never overwrite a user's plugin files or edit their JSONC automatically.
+export VK_BRIDGE_ENABLED="$(bashio::config 'vk_bridge_enabled' 'false')"
+export VK_BRIDGE_URL="$(bashio::config 'vk_bridge_url' '')"
+export VK_BRIDGE_API_TOKEN="$(bashio::config 'vk_bridge_api_token' '')"
+export VK_BRIDGE_DIRECTORY="${WORKSPACE_DIR}"
+export VK_BRIDGE_ALLOW_PRIVATE_HTTP="$(bashio::config 'vk_bridge_allow_private_http' 'false')"
+
 # Произвольные переменные окружения: список строк "KEY=VALUE"
 if [ -f "${OPTIONS_JSON}" ]; then
     while IFS= read -r entry; do

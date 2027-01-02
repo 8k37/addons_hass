@@ -13,10 +13,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install bot test dependencies
+        run: pip install requests
+      - name: VK bridge tests
+        run: python3 -m unittest discover -s vkbot/tests -v
       - name: py_compile
         run: |
           find . -name '*.py' -not -path './.git/*' -print0 | xargs -0 python3 -m py_compile
           echo "OK: all Python files compiled"
+
+  vk-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned plugin dependencies
+        working-directory: opencode/plugins/vk-bridge
+        run: npm ci --ignore-scripts
+      - name: Plugin and add-on packaging tests
+        run: node --test opencode/plugins/vk-bridge/*.test.mjs opencode/tests/*.test.mjs
+      - name: Typecheck V2 plugin adapter
+        working-directory: opencode/plugins/vk-bridge
+        run: npm run typecheck
 
   yaml:
     runs-on: ubuntu-latest

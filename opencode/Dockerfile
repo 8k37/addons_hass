@@ -21,6 +21,11 @@ RUN set -eux; \
     rm -rf /tmp/opencode.tgz /tmp/package; \
     /usr/local/bin/opencode --version
 
+# The optional VK bridge is bundled, not injected into user configuration.
+# Its package-lock pins the V2 plugin SDK and production dependencies.
+COPY plugins/vk-bridge /opt/opencode/plugins/vk-bridge
+RUN cd /opt/opencode/plugins/vk-bridge && npm ci --omit=dev --ignore-scripts
+
 COPY rootfs /
 
 RUN chmod +x /etc/s6-overlay/s6-rc.d/opencode/run

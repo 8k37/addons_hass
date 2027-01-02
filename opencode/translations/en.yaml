@@ -26,6 +26,18 @@ configuration:
   github_token:
     name: GitHub token
     description: Personal access token for gh CLI and git over HTTPS (exported as GH_TOKEN and GITHUB_TOKEN). A classic token needs repo, workflow and optionally read:org scopes.
+  vk_bridge_enabled:
+    name: VK notifications and approvals
+    description: Enables the configured VK bridge plugin. Final answers and action descriptions are sent to VK. Add the plugin to OpenCode config first; incoming tasks are not accepted.
+  vk_bridge_url:
+    name: VK Bot API address
+    description: For example http://192.168.88.254:8099. Plain HTTP on a trusted LAN also requires vk_bridge_allow_private_http; use HTTPS outside it.
+  vk_bridge_api_token:
+    name: VK Bot API token
+    description: Must match the VK Bot addon api_token. Sent only in the X-Api-Token header; never put it in a URL.
+  vk_bridge_allow_private_http:
+    name: Allow HTTP on a trusted private network
+    description: Disabled by default. Enable only on a trusted LAN — HTTP does not encrypt the token or messages.
   extra_env:
     name: Extra environment variables
     description: List of KEY=VALUE lines (for example HTTP_PROXY=..., OPENCODE_MODEL=...).

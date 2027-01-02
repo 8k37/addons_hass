@@ -1,7 +1,7 @@
 name: VK Bot
-version: "1.1.8"
+version: "1.2.0"
 slug: vkbot
-description: VK-бот с персистентной очередью сообщений (текст, фото, видео) и HTTP API для автоматизаций Home Assistant
+description: VK-бот с персистентной очередью сообщений (текст, фото, видео), HTTP API для автоматизаций и приватным мостом подтверждений OpenCode
 arch:
   - armhf
   - armv7
@@ -35,6 +35,9 @@ options:
   retry_limit: 5
   retry_base_delay: 10
   log_level: info
+  bridge_enabled: false
+  bridge_group_id: 0
+  bridge_user_id: 0
 schema:
   vk_token: str
   api_token: str?
@@ -43,3 +46,6 @@ schema:
   retry_limit: int(0,20)?
   retry_base_delay: int(1,120)?
   log_level: list(trace|debug|info|warning|error|fatal)?
+  bridge_enabled: bool?
+  bridge_group_id: int(0,)?
+  bridge_user_id: int(0,)?

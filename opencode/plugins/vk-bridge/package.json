@@ -1,0 +1,14 @@
+{
+  "name": "@addons-hass/opencode-vk-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "typecheck": "tsc --noEmit --skipLibCheck --strict --allowJs --module NodeNext --moduleResolution NodeNext --target ES2022 index.ts"
+  },
+  "dependencies": { "@opencode/plugin": "2.7.0" },
+  "devDependencies": { "@types/node": "22.19.7", "typescript": "5.9.3" }
+}

@@ -8,6 +8,9 @@ export API_PORT=$(bashio::config 'api_port' '8099')
 export WORKERS=$(bashio::config 'workers' '2')
 export RETRY_LIMIT=$(bashio::config 'retry_limit' '5')
 export RETRY_BASE_DELAY=$(bashio::config 'retry_base_delay' '10')
+export BRIDGE_ENABLED=$(bashio::config 'bridge_enabled' 'false')
+export BRIDGE_GROUP_ID=$(bashio::config 'bridge_group_id' '0')
+export BRIDGE_USER_ID=$(bashio::config 'bridge_user_id' '0')
 
 bashio::log.info "Starting VK bot..."
 
