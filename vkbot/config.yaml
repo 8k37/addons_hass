@@ -1,5 +1,5 @@
 name: VK Bot
-version: "1.2.0"
+version: "1.2.1"
 slug: vkbot
 description: VK-бот с персистентной очередью сообщений (текст, фото, видео), HTTP API для автоматизаций и приватным мостом подтверждений OpenCode
 arch:

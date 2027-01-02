@@ -74,6 +74,14 @@ class BridgeStore:
         self.clock = clock
         self.lock = threading.RLock()
         self._conn = sqlite3.connect(path, check_same_thread=False)
+        try:
+            self._initialize(path)
+        except Exception:
+            # Failed startup must release the file, never delete or recreate it.
+            self._conn.close()
+            raise
+
+    def _initialize(self, path):
         os.chmod(path, 0o600)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")

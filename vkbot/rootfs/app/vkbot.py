@@ -692,6 +692,20 @@ class Handler(BaseHTTPRequestHandler):
 # main
 # --------------------------------------------------------------------------
 
+def _safe_startup_error(error):
+    # Select a fixed known class, never an arbitrary subclass name or message.
+    classes = (sqlite3.IntegrityError, sqlite3.OperationalError, sqlite3.ProgrammingError,
+               sqlite3.DataError, sqlite3.InterfaceError, sqlite3.NotSupportedError,
+               sqlite3.DatabaseError, sqlite3.Error, PermissionError, FileNotFoundError,
+               IsADirectoryError, NotADirectoryError, OSError, ValueError, TypeError,
+               RuntimeError, Exception)
+    name = next(cls.__name__ for cls in classes if isinstance(error, cls))
+    code = getattr(error, "sqlite_errorcode", None) if isinstance(error, sqlite3.Error) else None
+    if type(code) is int and 0 <= code <= 0x7fffffff:
+        name += f"; sqlite_errorcode={code}"
+    return name
+
+
 def main():
     global DB, BRIDGE
     if not VK_TOKEN:
@@ -701,17 +715,33 @@ def main():
     api = VkApi(VK_TOKEN)
     bridge_threads = []
     if BRIDGE_ENABLED:
+        if not API_TOKEN.strip():
+            log("fatal", "Private bridge API_TOKEN is required; startup refused")
+            return 1
+        identities = {}
+        for field in ("BRIDGE_USER_ID", "BRIDGE_GROUP_ID"):
+            try:
+                value = int(os.environ.get(field, "0"))
+                if value <= 0:
+                    raise ValueError
+            except ValueError:
+                log("fatal", f"Private bridge {field} must be a positive integer; startup refused")
+                return 1
+            identities[field] = value
+        stage = "storage initialization"
+        store = None
         try:
-            if not API_TOKEN.strip():
-                raise ValueError("missing token")
-            user_id = int(os.environ.get("BRIDGE_USER_ID", "0"))
-            group_id = int(os.environ.get("BRIDGE_GROUP_ID", "0"))
-            if user_id <= 0 or group_id <= 0:
-                raise ValueError("invalid identity")
-            BRIDGE = Bridge(BridgeStore(os.path.join(DATA_DIR, "bridge.db")), api,
-                            user_id=user_id, group_id=group_id, stop=STOP, logger=log)
-        except Exception:
-            log("fatal", "Private bridge configuration/storage invalid; startup refused")
+            store = BridgeStore(os.path.join(DATA_DIR, "bridge.db"))
+            stage = "service initialization"
+            BRIDGE = Bridge(store, api, user_id=identities["BRIDGE_USER_ID"],
+                            group_id=identities["BRIDGE_GROUP_ID"], stop=STOP, logger=log)
+        except Exception as error:
+            if store is not None:
+                try:
+                    store.close()
+                except Exception:
+                    pass  # Preserve the original safe diagnostic, not a close traceback.
+            log("fatal", f"Private bridge {stage} failed ({_safe_startup_error(error)}); startup refused")
             return 1
     DB = QueueDB(DB_PATH)
     try:
