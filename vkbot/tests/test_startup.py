@@ -44,14 +44,64 @@ class StartupTests(unittest.TestCase):
                 self.refused("Private bridge API_TOKEN is required; startup refused")
 
     def test_invalid_identity_names_only(self):
-        for field in ("BRIDGE_USER_ID", "BRIDGE_GROUP_ID"):
-            for value in (None, "", "0", "-1", "PRIVATE-invalid-id", "1.5"):
+        invalid_values = {
+            "BRIDGE_USER_ID": (None, "", "0", "-1", "PRIVATE-invalid-id", "1.5"),
+            "BRIDGE_GROUP_ID": (None, "", "-1", "PRIVATE-invalid-id", "1.5", "0.0"),
+        }
+        for field, values in invalid_values.items():
+            for value in values:
                 with self.subTest(field=field, value=value), patch.dict(os.environ):
                     if value is None:
                         os.environ.pop(field, None)
                     else:
                         os.environ[field] = value
                     self.refused(f"Private bridge {field} must be a positive integer; startup refused")
+
+    def test_zero_group_disables_only_bridge_and_ignores_bridge_credentials(self):
+        for token, user in (("PRIVATE-api-token", "123"), ("", None), ("  \t", "PRIVATE-invalid-id"),
+                            ("", "0"), ("", "-1")):
+            with self.subTest(token=bool(token.strip()), user=user), patch.dict(os.environ), \
+                    patch.object(vkbot, "API_TOKEN", token), \
+                    patch.object(vkbot, "log") as log, \
+                    patch.object(vkbot, "VkApi") as api, \
+                    patch.object(vkbot, "QueueDB") as queue, \
+                    patch.object(vkbot, "BridgeStore") as store, \
+                    patch.object(vkbot, "Bridge") as bridge, \
+                    patch.object(vkbot.threading, "Thread") as thread, \
+                    patch.object(vkbot.signal, "signal"), \
+                    patch.object(vkbot, "STOP"), \
+                    patch.object(vkbot, "DB"), \
+                    patch.object(vkbot, "ThreadingHTTPServer") as server:
+                os.environ["BRIDGE_GROUP_ID"] = "0"
+                if user is None:
+                    os.environ.pop("BRIDGE_USER_ID", None)
+                else:
+                    os.environ["BRIDGE_USER_ID"] = user
+                self.assertEqual(vkbot.main(), 0)
+                self.assertIsNone(vkbot.BRIDGE)
+                store.assert_not_called()
+                bridge.assert_not_called()
+                self.assertEqual([call.args for call in log.call_args_list if call.args[0] == "warning"],
+                                 [("warning", "Private bridge disabled: BRIDGE_GROUP_ID is zero; "
+                                   "no bridge messages will be sent")])
+                self.assertFalse(any(call.args[0] == "fatal" for call in log.call_args_list))
+                queue.assert_called_once_with(vkbot.DB_PATH)
+                api.return_value.call.assert_called_once_with("users.get")
+                self.assertEqual(thread.call_count, vkbot.WORKERS)
+                for index, call in enumerate(thread.call_args_list):
+                    self.assertEqual(call.kwargs, {"target": vkbot.worker, "args": (api.return_value,),
+                                                   "daemon": True, "name": f"worker-{index}"})
+                self.assertEqual(thread.return_value.start.call_count, vkbot.WORKERS)
+                server.assert_called_once_with(("0.0.0.0", vkbot.API_PORT), vkbot.Handler)
+                server.return_value.serve_forever.assert_called_once_with()
+                server.return_value.server_close.assert_called_once_with()
+
+    def test_invalid_group_is_not_disabled_even_with_missing_credentials(self):
+        for group in ("-1", "PRIVATE-invalid-id", "0.0"):
+            with self.subTest(group=group), patch.dict(os.environ, {"BRIDGE_GROUP_ID": group,
+                                                                  "BRIDGE_USER_ID": "PRIVATE-invalid-id"}), \
+                    patch.object(vkbot, "API_TOKEN", ""):
+                self.refused("Private bridge BRIDGE_GROUP_ID must be a positive integer; startup refused")
 
     def test_storage_error_class_without_message_or_path(self):
         for error in (PermissionError("PRIVATE /secret/path"), RuntimeError("PRIVATE-api-token")):

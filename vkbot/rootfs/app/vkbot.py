@@ -714,7 +714,20 @@ def main():
 
     api = VkApi(VK_TOKEN)
     bridge_threads = []
-    if BRIDGE_ENABLED:
+    bridge_enabled = BRIDGE_ENABLED
+    if bridge_enabled:
+        try:
+            group_id = int(os.environ.get("BRIDGE_GROUP_ID", ""))
+            if group_id < 0:
+                raise ValueError
+        except ValueError:
+            log("fatal", "Private bridge BRIDGE_GROUP_ID must be a positive integer; startup refused")
+            return 1
+        if group_id == 0:
+            bridge_enabled = False
+            log("warning", "Private bridge disabled: BRIDGE_GROUP_ID is zero; "
+                "no bridge messages will be sent")
+    if bridge_enabled:
         if not API_TOKEN.strip():
             log("fatal", "Private bridge API_TOKEN is required; startup refused")
             return 1
